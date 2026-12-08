@@ -8,7 +8,7 @@ const byName=new Map(Object.entries(commandGroups).flatMap(([g,cs])=>cs.map(c=>[
 const models={gpt:'GPT 6 Luna',deepseek:'DeepSeek V4.1 Flash',claude:'Claude Haiku 5.5'};
 const owners=new Set((process.env.OWNER_NUMBER||'').split(',').map(x=>x.replace(/\D/g,'')).filter(Boolean));
 const senderId=msg=>msg.key.participant||msg.key.remoteJid||'';
-const senderNumber=msg=>{const raw=senderId(msg).split('@')[0].split(':')[0];return raw.replace(/\D/g,'');};
+const senderNumber=msg=>{const k=msg.key||{},ids=[k.participant,k.participantAlt,k.remoteJid,k.remoteJidAlt].filter(Boolean),id=ids.find(x=>x.endsWith('@s.whatsapp.net'))||ids[0]||'';return id.split('@')[0].split(':')[0].replace(/\D/g,'');};
 const pendingDownloads=new Map();
 const downloadRows=[{id:'link:foto',title:'Foto',description:'JPG, PNG, WEBP atau GIF'},{id:'link:video',title:'Video',description:'MP4 langsung (maks 25 MB)'},{id:'link:mp3',title:'MP3 / Audio',description:'URL audio langsung'},{id:'link:file',title:'File media',description:'Kirim media sebagai dokumen'}];
 async function ownerMenu(sock,jid,msg){const sender=senderNumber(msg);console.info('Owner auth check',{configured:owners.size>0,matched:owners.has(sender),isGroup:jid.endsWith('@g.us')});if(!owners.has(sender))return sock.sendMessage(jid,{text:'Akses owner ditolak. Isi OWNER_NUMBER di .env server dengan nomor WA yang menautkan bot (digit saja + kode negara), tanpa tanda +. Setelah mengubah .env, restart bot.'},{quoted:msg});return sock.sendMessage(jid,{text:'🛡️ MENU OWNER\n.owner · .botinfo · .botsettings · .groupinfo · .linkgc\nPengaturan sensitif tetap di .env server. Aksi berisiko belum diaktifkan.'},{quoted:msg});}
