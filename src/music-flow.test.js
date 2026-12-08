@@ -9,7 +9,7 @@ test('music search command returns 20 search result links', async () => {
   try {await handleMessages(sock,[{key:{remoteJid:'user@s.whatsapp.net'},message:{conversation:'.ytmusicsearch song'}}]);assert.match(sent[0][1].text,/\(20\)/);assert.match(sent[0][1].text,/youtube\.com\/watch\?v=id19/);} finally {globalThis.fetch=oldFetch;}
 });
 
-test('tt sends video only; play sends audio then lyrics or no lirik', async () => {
+test('tt sends video and MP3; play sends audio then lyrics or no lirik', async () => {
   const oldFetch=globalThis.fetch, oldKey=process.env.NAZE_API_KEY; process.env.NAZE_API_KEY='unit-test';
   const sent=[];
   globalThis.fetch=async(url)=>{
@@ -21,7 +21,7 @@ test('tt sends video only; play sends audio then lyrics or no lirik', async () =
   const sock={sendMessage:async(...args)=>{sent.push(args);return{key:{id:'x'}};}};
   try {
     await handleMessages(sock,[{key:{remoteJid:'user@s.whatsapp.net'},message:{conversation:'.tt https://youtu.be/abc'}}]);
-    assert.equal(sent.length,1);assert.ok(sent[0][1].video);assert.equal(sent[0][1].audio,undefined);
+    assert.equal(sent.length,2);assert.ok(sent[0][1].video);assert.ok(sent[1][1].audio);
     sent.length=0;
     await handleMessages(sock,[{key:{remoteJid:'user@s.whatsapp.net'},message:{conversation:'.play https://youtu.be/abc'}}]);
     assert.ok(sent[0][1].audio);assert.match(sent[1][1].text,/no lirik/);
