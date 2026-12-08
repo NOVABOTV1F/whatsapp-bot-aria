@@ -25,7 +25,7 @@ Node.js 22+ and Baileys WhatsApp client, pairing-code login only (no QR login fl
 - `.open` / `.close`: group settings, only if the bot and requesting user are group admins.
 - `.ai`, `.gpt`, `.deepseek`, `.flash`, `.glm`: optional DKEY chat. Credentials stay in `.env`; model availability and any charge depend on DKEY account. `.glm` requires a valid `AI_MODEL_GLM` model in `.env`.
 - `.link`: sends supported public direct files from allowlisted HTTPS hosts (default raw.githubusercontent.com), max 25 MB. This is not a TikTok/YouTube downloader.
-- `.play` and `.tt` explicitly do not bypass platform restrictions or download from those services.
+- `.play` can return Apple iTunes Search preview links/audio where an item is available; it does not download media from YouTube/TikTok. Lyrics are not fetched, and results say “no lirik”. `.tt` currently provides a search link but does not download and send the TikTok video.
 - `.genefoto` cannot generate images without a compatible locally hosted model/service.
 - `.nolink` and `.nohina` have basic in-memory toggles (`.nolink off` / `.nohina off` to disable), but the link/insult patterns are heuristic, settings reset at restart, and link deletion requires bot-admin privileges. `.nosa18+` only reports stickers; it cannot reliably identify sighing/adult content or auto-delete. `.noubhpgm` does not restore group descriptions because a dependable change-audit hook is not implemented. Do not rely on these as comprehensive moderation.
 - `.infocuaca` is not connected to live BMKG feeds. `.ytscan` and `.search` use public-page parsing and may fall back to search links.
