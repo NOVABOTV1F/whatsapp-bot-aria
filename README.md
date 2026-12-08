@@ -1,26 +1,24 @@
 # WhatsApp Bot Aria
 
-Bot Node.js 22+ berbasis Baileys. Login memakai **pairing code saja**, tidak memerlukan QR. Repository saat ini masih dalam pengembangan; daftar command tidak berarti semua fitur eksternal sudah tersedia.
+Node.js 22+ + Baileys, pairing code saja. Repo tetap private; pemilik akan mengubah visibility nanti. Daftar command tidak menyatakan semua integrasi luar sudah selesai.
 
-## Setup
-1. Clone repo privat (ubah ke public sendiri bila sudah siap), lalu `cd whatsapp-bot-aria`.
-2. Jalankan `cp .env.example .env`; isi `OWNER_NUMBER` dan DKEY key resmi di `.env` server. Jangan commit `.env`, key atau `data/auth/`.
-3. Jalankan `npm install`, `npm run check`, lalu `npm start`.
-4. Masukkan nomor WhatsApp dengan kode negara ketika diminta; masukkan pairing code pada WhatsApp → Perangkat tertaut → Tautkan perangkat → Tautkan dengan nomor telepon.
+## Instalasi
+1. `git clone https://github.com/NOVABOTV1F/whatsapp-bot-aria.git && cd whatsapp-bot-aria`
+2. `cp .env.example .env`; isi `OWNER_NUMBER` (digit dan kode negara) dan key DKEY resmi secara privat bila digunakan. Jangan commit `.env` atau `data/auth/`.
+3. `npm install && npm run check && npm start`.
+4. Masukkan nomor WhatsApp dengan kode negara; masukkan pairing code yang keluar di terminal pada WhatsApp → Perangkat tertaut → Tautkan perangkat → Tautkan dengan nomor telepon.
 
-## Menu owner
-Set `OWNER_NUMBER` ke nomor pemilik sebagai digit dengan kode negara (pisahkan koma bila ada beberapa nomor). `.menu_owner` / `.menuowner` hanya merespons nomor yang terdaftar. Aksi berisiko/destruktif dinonaktifkan secara default; operasi grup harus memverifikasi hak admin dan diuji dulu.
+## Perintah owner
+`.menu_owner`/`.menuowner` menampilkan menu untuk nomor yang cocok dengan `OWNER_NUMBER`. Pengaturan rahasia dilakukan di `.env`; aksi destruktif belum diaktifkan.
 
-## Media dari tautan langsung
-`.link foto https://...`, `.link video https://...`, `.link mp3 https://...`, atau `.link file https://...` menerima URL HTTPS langsung ke file publik dengan MIME didukung, bukan halaman web atau login; batas 25 MB, video hanya MP4. Ini bukan universal downloader YouTube/Instagram/TikTok. Hormati hak cipta, izin situs, privasi, dan syarat layanan. Berkas dihapus dari server setelah pengiriman. URL raw GitHub publik dapat digunakan; URL halaman file tidak bisa.
+## Media langsung
+Ketik `.link` untuk memilih Foto, Video, MP3/Audio atau File, lalu kirim direct URL HTTPS dalam lima menit; atau pakai `.link foto <URL>` langsung. Default hanya host `raw.githubusercontent.com`; tambah domain terpercaya dengan `LINK_ALLOWED_HOSTS=raw.githubusercontent.com,cdn.example.net` di `.env`. Server menolak HTTP, URL di luar allowlist, alamat IP privat, redirect, halaman/login dan tipe tak didukung. Maksimum 25 MB; video MP4 saja. Berkas dihapus setelah pengiriman. Bukan universal downloader YouTube/Instagram/TikTok. Unduh/kirim hanya media yang haknya kamu miliki/izin. `.play`/`.paly` bukan streaming pemutar judul lagu; untuk mengirim audio gunakan `.link mp3 <URL>`.
 
-`.play` dan `.paly` tidak mencari atau memainkan lagu dari nama/judul; gunakan file audio yang boleh diunduh melalui `.link mp3`. Bot mengirimnya sebagai pesan media, tidak melakukan playback sinkron ke sesi WhatsApp.
+## Audio menu
+Upload sound sendiri ke GitHub. Klik Raw dan isi `MENU_AUDIO_URL` dalam `.env` dengan URL seperti `https://raw.githubusercontent.com/USER/REPO/BRANCH/path/sound.mp3`. Link harus dapat diakses server tanpa login. Audio terkirim sebagai pesan terpisah; WhatsApp tidak auto-play.
 
-## Sound menu milikmu
-Isi `MENU_AUDIO_URL` dalam `.env` dengan Raw URL sound yang kamu unggah sendiri ke GitHub, misalnya `https://raw.githubusercontent.com/USER/REPO/BRANCH/path/sound.mp3`. URL harus bisa diakses server tanpa login. Sound dikirim sebagai pesan terpisah sesudah menu dan tidak auto-play.
+## DKEY
+`https://dkey.my.id/v1/chat/completions`. Isi `DKEY_API_KEY` hanya dengan key DKEY milikmu di `.env`. Model terkonfigurasi `dkey/gpt-6-luna`, `dkey/deepseek-v4.1-flash`, `dkey/claude-haiku-5-5`; pastikan ketiganya aktif pada katalog akun. Jangan taruh secret di chat atau GitHub.
 
-## DKEY AI
-API compatible OpenAI: `https://dkey.my.id/v1/chat/completions`. Isi `DKEY_API_KEY` dengan key resmi akunmu di `.env` server. Model yang pernah tampak pada screenshot: `dkey/gpt-6-luna`, `dkey/deepseek-v4.1-flash`, dan `dkey/claude-haiku-5-5` (pastikan Claude tersedia di katalog akun). Jangan menaruh token di chat, source code, atau GitHub; jangan menggunakan token pihak ketiga.
-
-## Cakupan saat ini
-Sebagian game/utilitas dasar dan beberapa info grup punya handler. Sembilan kategori dan nama command yang terlihat di cuplikan asal dipertahankan, tetapi banyak integrasi eksternal masih belum diimplementasikan. Tes sintaks/unit tidak membuktikan koneksi WhatsApp atau DKEY, dan bukan uji produksi grup. Baileys tidak resmi; patuhi aturan WhatsApp.
+## Batas & keamanan
+Sebagian game/utilitas/info grup dan alur media di atas memiliki handler, tetapi banyak command dari daftar asal masih placeholder. Periksa hasil `npm run check`; ini belum menguji pairing WhatsApp, koneksi DKEY atau perilaku grup produksi. Baileys tidak resmi; ikuti aturan WhatsApp.
