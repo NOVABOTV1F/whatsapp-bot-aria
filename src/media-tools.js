@@ -46,7 +46,7 @@ export async function stickerFromVideo(input) {
 export async function extractVideoAudio(input) {
  const data=Buffer.from(input); if(!data.length||data.length>MAX_INPUT) throw new Error('Video kosong atau terlalu besar (batas 20 MB).');
  const source=path.join(tempDir,`${randomUUID()}.mp4`),out=path.join(tempDir,`${randomUUID()}.mp3`);
- try { await fs.writeFile(source,data,{mode:0o600,flag:'wx'}); await runFfmpeg(['-y','-i',source,'-t',String(MAX_DURATION),'-vn','-acodec','libmp3lame','-b:a','128k',out],90000); const audio=await fs.readFile(out);if(audio.length>8*1024*1024)throw new Error('Audio hasil terlalu besar.');return audio; }
+ try { await fs.writeFile(source,data,{mode:'600',flag:'wx'}); await runFfmpeg(['-y','-i',source,'-t',String(MAX_DURATION),'-vn','-acodec','libmp3lame','-b:a','128k',out],90000); const audio=await fs.readFile(out);if(audio.length>8*1024*1024)throw new Error('Audio hasil terlalu besar.');return audio; }
  finally { await fs.unlink(source).catch(()=>{}); await fs.unlink(out).catch(()=>{}); }
 }
 
