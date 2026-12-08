@@ -63,6 +63,10 @@ npm start
 
 On Android, run `termux-wake-lock` while the bot is running and keep the phone charging with network access. Battery optimization, Android/phone vendor process limits, reboots, heat, Wi-Fi/mobile-data drops, and Termux being force-stopped can still interrupt it. Termux on a phone cannot promise reliable 24/7 operation; use a VPS if continuous uptime matters. Pair WhatsApp once using the pairing code printed at startup. Do not share `.env` or the pairing code.
 
+### Owner panel and private API key rotation
+
+Set `OWNER_NUMBER` in `.env` to the bot owner's WhatsApp number with country code (digits only). In a **private chat with the bot**, `.o`, `.aw`, or `.owner` opens the owner panel; it displays only masked key status. To rotate a key from WhatsApp send `.newkey-naze <new NaZe key>` or `.newkey-dkey <new DKEY key>` in that private chat. The bot checks the sender against `OWNER_NUMBER`, deletes the key command message where WhatsApp permits, writes/replaces only `NAZE_API_KEY` or `DKEY_API_KEY` in the server's `.env` with restrictive file permissions, and never echoes the key value. Do not run key commands in groups. The server account must have permission to write the bot's `.env`; if not, update it through SSH privately. Rotate/revoke old keys in the provider dashboard as well.
+
 ## Commands implemented
 
 - `.menu`: Aria/DILZ-style welcome card and interactive list. The list includes request features and the original category menus. `.menuall` prints category entries.
