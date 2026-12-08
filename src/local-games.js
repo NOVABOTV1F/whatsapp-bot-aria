@@ -1,7 +1,7 @@
 const random=(n)=>Math.floor(Math.random()*n);
 const quizzes={tebakkata:[['Benda untuk membaca saat gelap; 5 huruf.','lampu'],['Kendaraan beroda dua yang dikayuh; 6 huruf.','sepeda'],['Tempat tinggal keluarga; 5 huruf.','rumah']],asahotak:[['Banyak kunci tapi tak membuka pintu?','piano'],['Berjalan tanpa kaki dan menangis tanpa mata?','awan']],caklontong:[['Apa yang punya leher tetapi tak punya kepala?','botol']],siapakahaku:[['Punya halaman dan sampul, tetapi bukan rumah?','buku']],tebakibukota:[['Ibu kota Jepang?','tokyo'],['Ibu kota Indonesia?','jakarta'],['Ibu kota Prancis?','paris']],tebakbendera:[['🇯🇵 Bendera negara apa?','jepang'],['🇮🇩 Bendera negara apa?','indonesia'],['🇧🇷 Bendera negara apa?','brasil']],susunkata:[['Susun huruf UKBU','buku'],['Susun huruf UJANH','hujan']]};
 const active=new Map(),boards=new Map(),bombs=new Map(),positions=new Map();
-const normalize=(v)=>String(v||'').normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]/g,'');
+const normalize=(v)=>String(v||'').toLowerCase().replace(/[^a-z0-9]/g,'');
 export function startQuiz(game,jid){const list=quizzes[game];if(!list)return 'Soal belum tersedia.';const q=list[random(list.length)];active.set(`${jid}:${game}`,q);return `🎮 ${q[0]}\nJawab dengan .${game} <jawaban> atau .nyerah`;}
 export function answerQuiz(game,jid,answer){const key=`${jid}:${game}`,q=active.get(key);if(!q)return `Belum ada soal. Mulai dengan .${game}`;if(normalize(answer)===normalize(q[1])){active.delete(key);return '✅ Benar! Ketik command untuk soal baru.';}return 'Belum tepat, coba lagi atau .nyerah.';}
 export function giveUpQuiz(jid){for(const [key,q] of active){if(key.startsWith(`${jid}:`)){active.delete(key);return `Jawabannya: ${q[1]}.`;}}return 'Tidak ada soal aktif.';}
