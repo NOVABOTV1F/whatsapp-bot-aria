@@ -1,27 +1,26 @@
-# Bot WhatsApp Aria
+# WhatsApp Bot Aria
 
-Bot Node.js 22+ dengan kategori menu interaktif, beberapa permainan lokal, dan chat AI DKEY. Koneksi WhatsApp hanya menggunakan **pairing code**, tidak menggunakan QR.
+Bot Node.js 22+ berbasis Baileys. Login memakai **pairing code saja**, tidak memerlukan QR. Repository saat ini masih dalam pengembangan; daftar command tidak berarti semua fitur eksternal sudah tersedia.
 
-## Instalasi server
-1. Pastikan tersedia Node.js 22+ dan npm.
-2. Clone repo: `git clone https://github.com/NOVABOTV1F/whatsapp-bot-aria.git && cd whatsapp-bot-aria`.
-3. Salin konfigurasi: `cp .env.example .env`.
-4. Jika ingin AI, masukkan DKEY API key-mu secara privat di `.env` pada server. Jangan commit `.env` atau membagikan key.
-5. Jalankan `npm install`, `npm run check`, lalu `npm start`.
-6. Saat ditanya, masukkan nomor WhatsApp dengan kode negara dan digit saja (misalnya `62812...`). Terminal akan memberi pairing code 8 digit. Di WhatsApp buka **Perangkat tertaut → Tautkan perangkat → Tautkan dengan nomor telepon** lalu masukkan kode. Proyek tidak menampilkan QR.
-7. Sesi tersimpan di `data/auth/`; folder ini diabaikan Git. Jangan unggah atau bagikan. Setelah tertaut, jalankan `npm start` untuk reconnect.
+## Setup
+1. Clone repo privat (ubah ke public sendiri bila sudah siap), lalu `cd whatsapp-bot-aria`.
+2. Jalankan `cp .env.example .env`; isi `OWNER_NUMBER` dan DKEY key resmi di `.env` server. Jangan commit `.env`, key atau `data/auth/`.
+3. Jalankan `npm install`, `npm run check`, lalu `npm start`.
+4. Masukkan nomor WhatsApp dengan kode negara ketika diminta; masukkan pairing code pada WhatsApp → Perangkat tertaut → Tautkan perangkat → Tautkan dengan nomor telepon.
 
-## Sound GitHub milikmu pada `.menu`
-Upload sendiri file sound ke GitHub. Buka berkas, tekan **Raw**, dan salin direct link format `https://raw.githubusercontent.com/USER/REPO/BRANCH/path/sound.mp3`. Isi variabel `MENU_AUDIO_URL` pada `.env` server dengan link itu. Jangan gunakan link halaman file GitHub; server harus dapat mengakses Raw URL tanpa login. Bot mengirim file audio terpisah sesudah daftar menu; penerima harus menekan play, karena WhatsApp tidak auto-play. Kalau menggunakan file lokal, set `MENU_AUDIO=assets/sound.mp3` dan kosongkan `MENU_AUDIO_URL`.
+## Menu owner
+Set `OWNER_NUMBER` ke nomor pemilik sebagai digit dengan kode negara (pisahkan koma bila ada beberapa nomor). `.menu_owner` / `.menuowner` hanya merespons nomor yang terdaftar. Aksi berisiko/destruktif dinonaktifkan secara default; operasi grup harus memverifikasi hak admin dan diuji dulu.
 
-Menu menampilkan ilustrasi demo `assets/anime-menu.svg`. Ganti dengan gambar yang hak pakainya kamu miliki, atau konfigurasi `MENU_IMAGE_URL` dengan URL HTTPS langsung.
+## Media dari tautan langsung
+`.link foto https://...`, `.link video https://...`, `.link mp3 https://...`, atau `.link file https://...` menerima URL HTTPS langsung ke file publik dengan MIME didukung, bukan halaman web atau login; batas 25 MB, video hanya MP4. Ini bukan universal downloader YouTube/Instagram/TikTok. Hormati hak cipta, izin situs, privasi, dan syarat layanan. Berkas dihapus dari server setelah pengiriman. URL raw GitHub publik dapat digunakan; URL halaman file tidak bisa.
 
-## Model AI DKEY
-DKEY mendokumentasikan API kompatibel OpenAI di `https://dkey.my.id/v1`, endpoint `POST /chat/completions`: https://dkey.my.id/docs. Screenshot kamu memperlihatkan model `dkey/gpt-6-luna` dan `dkey/deepseek-v4.1-flash`; aktivitasnya juga menampilkan `dkey/claude-haiku-5-5`—pastikan nama Claude ini masih tersedia pada katalog akun DKEY. Sesuaikan `AI_MODEL_GPT`, `AI_MODEL_DEEPSEEK`, `AI_MODEL_CLAUDE` di `.env`. Buat key dari akun DKEY-mu sendiri, tidak disertakan dalam repo.
+`.play` dan `.paly` tidak mencari atau memainkan lagu dari nama/judul; gunakan file audio yang boleh diunduh melalui `.link mp3`. Bot mengirimnya sebagai pesan media, tidak melakukan playback sinkron ke sesi WhatsApp.
 
-Gunakan `.gpt <pertanyaan>`, `.deepseek <pertanyaan>`, `.claude <pertanyaan>`. Pilih model AI default khusus chat dengan `.ai gpt`, `.ai deepseek`, atau `.ai claude`; selanjutnya `.ai <pertanyaan>`. `.settings` memberi ringkasan konfigurasi non-rahasia. Request sukses dapat menggunakan saldo token DKEY; cek saldo dan tarif di dashboard.
+## Sound menu milikmu
+Isi `MENU_AUDIO_URL` dalam `.env` dengan Raw URL sound yang kamu unggah sendiri ke GitHub, misalnya `https://raw.githubusercontent.com/USER/REPO/BRANCH/path/sound.mp3`. URL harus bisa diakses server tanpa login. Sound dikirim sebagai pesan terpisah sesudah menu dan tidak auto-play.
 
-## Cakupan
-Menu berisi 9 kategori dan 204 nama command yang tampak dalam contoh yang ditempel; sumbernya terpotong setelah GROUP_ADMIN. Sejumlah utility/game lokal serta command AI di atas diimplementasikan. Banyak nama command lain masih daftar menu, belum fitur penuh; integrasi layanan eksternal, pembayaran, downloader, admin grup, media atau database butuh kode/adapter serta API atau izin terkait. Baileys tidak resmi; uji kompatibilitas menu pada klien WhatsApp yang digunakan.
+## DKEY AI
+API compatible OpenAI: `https://dkey.my.id/v1/chat/completions`. Isi `DKEY_API_KEY` dengan key resmi akunmu di `.env` server. Model yang pernah tampak pada screenshot: `dkey/gpt-6-luna`, `dkey/deepseek-v4.1-flash`, dan `dkey/claude-haiku-5-5` (pastikan Claude tersedia di katalog akun). Jangan menaruh token di chat, source code, atau GitHub; jangan menggunakan token pihak ketiga.
 
-Rujukan: https://baileys.wiki/installation · https://baileys.wiki/authentication/pairing-code · https://baileys.wiki/messaging/interactive-messages
+## Cakupan saat ini
+Sebagian game/utilitas dasar dan beberapa info grup punya handler. Sembilan kategori dan nama command yang terlihat di cuplikan asal dipertahankan, tetapi banyak integrasi eksternal masih belum diimplementasikan. Tes sintaks/unit tidak membuktikan koneksi WhatsApp atau DKEY, dan bukan uji produksi grup. Baileys tidak resmi; patuhi aturan WhatsApp.
