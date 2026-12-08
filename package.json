@@ -1,1 +1,10 @@
-{\n  "name": "bot-whatsapp-aria",\n  "version": "1.0.0",\n  "private": true,\n  "type": "module",\n  "description": "Bot WhatsApp Node.js dengan pairing code, menu kategori, DKEY AI dan game lokal.",\n  "engines": { "node": ">=22" },\n  "scripts": { "start": "node src/index.js", "check": "node --check src/index.js && node --check src/commands.js && node --check src/menu.js && node --check src/handlers.js && node --check src/local-games.js && node --check src/ai.js && node --test" },\n  "dependencies": { "@whiskeysockets/baileys": "^7.1.0", "pino": "^9.6.0", "dotenv": "^16.4.7" }\n}
+{
+  "name": "whatsapp-bot-aria",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Bot WhatsApp dengan pairing code, kategori menu, AI DKEY, dan permainan lokal.",
+  "engines": { "node": ">=22" },
+  "scripts": { "start": "node src/index.js", "check": "node --check src/index.js && node --check src/commands.js && node --check src/menu.js && node --check src/handlers.js && node --check src/local-games.js && node --check src/ai.js && node --check src/link-downloader.js && node --test" },
+  "dependencies": { "@whiskeysockets/baileys": "^7.1.0", "pino": "^9.6.0", "dotenv": "^16.4.7" }
+}
