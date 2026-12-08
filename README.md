@@ -13,7 +13,7 @@ Node.js 22+ and Baileys WhatsApp client, pairing-code login only (no QR login fl
 
 ## Commands implemented
 
-- `.menu`: Aria/DILZ-style welcome card and interactive list. The list includes request features and the original category menus. `.menuall` prints category entries.
+- `.menu`: Aria/DILZ-style welcome card and interactive list. The list includes request features and the original category menus. `.menuall` prints category entries (including the NaZe-backed `MP3` command).
 - `.ping`: runtime, Node version, memory estimate and prefix.
 - `.brat <text>`: local green text sticker (requires native `sharp` installation).
 - `.hd`: upscale supported JPG/PNG/WebP image locally (up to 20 MB); enlargement is interpolation, not AI restoration.
