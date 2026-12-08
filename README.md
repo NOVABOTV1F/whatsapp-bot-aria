@@ -1,24 +1,35 @@
 # WhatsApp Bot Aria
 
-Node.js 22+ + Baileys, pairing code saja. Repo tetap private; pemilik akan mengubah visibility nanti. Daftar command tidak menyatakan semua integrasi luar sudah selesai.
+Node.js 22+ and Baileys WhatsApp client, pairing-code login only (no QR login flow). The project includes a category menu patterned on the supplied DILZ BOT screenshots, custom commands, local games, optional DKEY-backed AI, safe direct-media sending, local sticker/image/video processing and public search adapters.
 
-## Instalasi
-1. `git clone https://github.com/NOVABOTV1F/whatsapp-bot-aria.git && cd whatsapp-bot-aria`
-2. `cp .env.example .env`; isi `OWNER_NUMBER` (digit dan kode negara) dan key DKEY resmi secara privat bila digunakan. Jangan commit `.env` atau `data/auth/`.
-3. `npm install && npm run check && npm start`.
-4. Masukkan nomor WhatsApp dengan kode negara; masukkan pairing code yang keluar di terminal pada WhatsApp → Perangkat tertaut → Tautkan perangkat → Tautkan dengan nomor telepon.
+## Install on Kalo (Node.js 22)
 
-## Perintah owner
-`.menu_owner`/`.menuowner` menampilkan menu untuk nomor yang cocok dengan `OWNER_NUMBER`. Pengaturan rahasia dilakukan di `.env`; aksi destruktif belum diaktifkan.
+1. Set the app/runtime to **Node.js 22**.
+2. Upload/extract this project ZIP into the app folder.
+3. Run `npm install`.
+4. Copy `.env.example` to `.env` on the server; fill in your own values privately. At minimum set `BOT_PREFIX=.` and `OWNER_NUMBER` (digits with country code, e.g. 62…); no API credentials are needed for local features. Optional AI credentials go only in server `.env` as `DKEY_API_KEY`. **Never upload `.env` to GitHub or send secrets in chat.**
+5. Run `npm run check` once, then run `npm start`.
+6. In the console, enter the WhatsApp number with country code. Use WhatsApp → Linked devices → Link a device → Link with phone number, then enter the pairing code printed in the console. QR login is not used.
 
-## Media langsung
-Ketik `.link` untuk memilih Foto, Video, MP3/Audio atau File, lalu kirim direct URL HTTPS dalam lima menit; atau pakai `.link foto <URL>` langsung. Default hanya host `raw.githubusercontent.com`; tambah domain terpercaya dengan `LINK_ALLOWED_HOSTS=raw.githubusercontent.com,cdn.example.net` di `.env`. Server menolak HTTP, URL di luar allowlist, alamat IP privat, redirect, halaman/login dan tipe tak didukung. Maksimum 25 MB; video MP4 saja. Berkas dihapus setelah pengiriman. Bukan universal downloader YouTube/Instagram/TikTok. Unduh/kirim hanya media yang haknya kamu miliki/izin. `.play`/`.paly` bukan streaming pemutar judul lagu; untuk mengirim audio gunakan `.link mp3 <URL>`.
+## Commands implemented
 
-## Audio menu
-Upload sound sendiri ke GitHub. Klik Raw dan isi `MENU_AUDIO_URL` dalam `.env` dengan URL seperti `https://raw.githubusercontent.com/USER/REPO/BRANCH/path/sound.mp3`. Link harus dapat diakses server tanpa login. Audio terkirim sebagai pesan terpisah; WhatsApp tidak auto-play.
+- `.menu`: Aria/DILZ-style welcome card and interactive list. The list includes request features and the original category menus. `.menuall` prints category entries.
+- `.ping`: runtime, Node version, memory estimate and prefix.
+- `.brat <text>`: local green text sticker (requires native `sharp` installation).
+- `.hd`: upscale supported JPG/PNG/WebP image locally (up to 20 MB); enlargement is interpolation, not AI restoration.
+- `.hdv`: local ffmpeg transcode to 720p H.264/AAC, up to 60 seconds and 20 MB. This is re-encoding/upscaling, not AI super-resolution. Install ffmpeg on the server. On failure the bot apologizes.
+- `.sa`: makes an animated WebP sticker and, if the video contains audio, sends extracted MP3 separately (requires ffmpeg). WhatsApp stickers themselves cannot play audio. The bot does not detect sighing/moaning or classify adult audio.
+- `.search <query>` and `.ytscan <query>`: public Google/YouTube search extraction with fallback link. Public pages can block/alter scraping; YouTube top-15 extraction may be incomplete.
+- `.artikan <text>`: translate to Indonesian through Google Translate's public endpoint; availability/rate limits depend on that service.
+- `.kamus <word>`: English dictionary lookup via dictionaryapi.dev (where available).
+- `.open` / `.close`: group settings, only if the bot and requesting user are group admins.
+- `.ai`, `.gpt`, `.deepseek`, `.flash`, `.glm`: optional DKEY chat. Credentials stay in `.env`; model availability/charges depend on the DKEY account. `.glm` requires a valid `AI_MODEL_GLM` model in `.env`.
+- `.link`: supported public direct files from allowlisted HTTPS hosts (default raw.githubusercontent.com), max 25 MB. This is not a TikTok/YouTube downloader.
+- `.play` can return Apple iTunes Search preview links/audio if an item is available; it does not download YouTube/TikTok media. Lyrics are not fetched and output says “no lirik”. `.tt` currently provides a search link but does not download/send a TikTok video.
+- `.genefoto` needs a compatible locally hosted image model/service, which is not connected.
+- `.infocuaca <adm4>` queries the official BMKG open forecast API using an Indonesian village/ward administrative code. BMKG is named in the response. Obtain the location's `adm4` first (BMKG's documented example: `31.71.03.1001`). The feed covers three days in three-hour slots, updates twice daily, and permits 60 requests/minute/IP; non-Indonesian places are unsupported.
+- `.nolink` and `.nohina` are heuristic in-memory toggles; state resets after restart, and link removal requires bot-admin privileges. `.nosa18+` does not reliably identify or delete adult/sighing stickers. `.noubhpgm` does not restore group descriptions. Do not rely on these as comprehensive moderation.
 
-## DKEY
-`https://dkey.my.id/v1/chat/completions`. Isi `DKEY_API_KEY` hanya dengan key DKEY milikmu di `.env`. Model terkonfigurasi `dkey/gpt-6-luna`, `dkey/deepseek-v4.1-flash`, `dkey/claude-haiku-5-5`; pastikan ketiganya aktif pada katalog akun. Jangan taruh secret di chat atau GitHub.
+## Notes
 
-## Batas & keamanan
-Sebagian game/utilitas/info grup dan alur media di atas memiliki handler, tetapi banyak command dari daftar asal masih placeholder. Periksa hasil `npm run check`; ini belum menguji pairing WhatsApp, koneksi DKEY atau perilaku grup produksi. Baileys tidak resmi; ikuti aturan WhatsApp.
+Free operation is not guaranteed for third-party services, mobile data, hosting, DKEY usage, or quotas. No live WhatsApp/Kalo session was used to test this build. Baileys is unofficial; account restrictions may apply. Process/share only media you have permission to use. `npm run check` verifies source and local tests, not external APIs or live WhatsApp behavior.
