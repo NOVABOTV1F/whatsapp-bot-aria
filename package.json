@@ -7,7 +7,7 @@
   "engines": { "node": ">=22" },
   "scripts": {
     "start": "node src/index.js",
-    "check": "node --check src/index.js && node --check src/commands.js && node --check src/menu.js && node --check src/handlers.js && node --check src/local-games.js && node --check src/ai.js && node --check src/link-downloader.js && node --check src/media-tools.js && node --check src/public-search.js && node --test"
+    "check": "node --check src/index.js && node --check src/commands.js && node --check src/menu.js && node --check src/handlers.js && node --check src/local-games.js && node --check src/ai.js && node --check src/media-tools.js && node --check src/public-search.js && node --check src/naze-api.js && node --check src/naze-api.test.js && node --check src/music-flow.test.js && node --check src/private-keys.js && node --check src/owner-keys.test.js && node --test"
   },
   "dependencies": {
     "@whiskeysockets/baileys": "^7.1.0",
