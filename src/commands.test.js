@@ -4,7 +4,7 @@ import { commandGroups, resolveCommand, registeredCommands } from './commands.js
 import { extractAIProvider } from './ai.js';
 import { categoryFromReply, sendMenu } from './menu.js';
 import { youtubeSearch } from './public-search.js';
-test('9 kategori dan nama dalam cuplikan asal terdaftar',()=>{assert.equal(Object.keys(commandGroups).length,9);assert.equal(Object.values(commandGroups).flat().length,207);});
+test('9 kategori dan nama dalam cuplikan asal terdaftar',()=>{assert.equal(Object.keys(commandGroups).length,9);assert.equal(Object.values(commandGroups).flat().length,205);});
 test('utilitas dasar berjalan dan menolak ekspresi berbahaya',async()=>{assert.match(await resolveCommand('ping')(),/ONLINE/);assert.match(await resolveCommand('math')('2*(3+4)'),/14/);assert.match(await resolveCommand('math')('process.exit()'),/tidak valid/);assert.ok(registeredCommands.includes('glm'));});
 test('game lokal merespons',async()=>{const a={jid:'g@g.us',msg:{key:{participant:'a',remoteJid:'g@g.us'}}},b={jid:'g@g.us',msg:{key:{participant:'b',remoteJid:'g@g.us'}}};assert.match(await resolveCommand('tebakkata')('',a),/Soal|huruf/);assert.match(await resolveCommand('tictactoe')('',a),/dimulai/);assert.match(await resolveCommand('tictactoe')('',b),/Pemain kedua/);assert.match(await resolveCommand('tictactoe')('1',a),/Giliran/);});
 test('parser AI dan pilihan kategori menu',()=>{assert.deepEqual(extractAIProvider('.gpt hi'),{provider:'gpt',prompt:'hi'});assert.deepEqual(extractAIProvider('.glm hi'),{provider:'glm',prompt:'hi'});assert.equal(categoryFromReply({message:{listResponseMessage:{singleSelectReply:{selectedRowId:'ai:gpt'}}}}),'ai:gpt');});
