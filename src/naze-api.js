@@ -37,7 +37,9 @@ async function request(url, init={}) {
     if (!r.ok) {
       if (r.status === 401 || r.status === 403) throw new Error('API key NaZe tidak diterima/akses endpoint tidak diizinkan.');
       if (r.status === 429) throw new Error('Batas request NaZe tercapai; coba lagi nanti.');
-      throw new Error(`Layanan NaZe merespons HTTP ${r.status}.`);
+      let detail=''; try { detail=(await r.text()).slice(0,300).replace(/[\r\n\t]+/g,' ').trim(); } catch {}
+      const hint=r.status===400?'URL atau input ditolak oleh endpoint.':r.status>=500?'Server NaZe bermasalah; coba ulang nanti.':'';
+      throw new Error(`Layanan NaZe merespons HTTP ${r.status}.${hint?` ${hint}`:''}${detail?` Detail: ${detail}`:''}`);
     }
     return r;
   } catch (e) {
@@ -114,7 +116,7 @@ export async function downloadNazeMp3(sourceUrl) {
   const url=validSource(sourceUrl);
   const result=await callForMedia('download/y2meta/mp3',{url,quality:'128'},'audio','GET');
   if (result.mime==='audio/mpeg') return result;
-  throw new Error('Endpoint MP3 mengembalikan format yang tidak dikenali.');
+  throw new Error(`Endpoint MP3 mengembalikan format ${result.mime||'tidak dikenali'}, bukan MP3.`);
 }
 export function validSource(raw) {
   let u; try { u=new URL(String(raw||'')); } catch { throw new Error('Berikan URL TikTok/YouTube/X yang valid.'); }
