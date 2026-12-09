@@ -2,6 +2,19 @@
 
 Node.js 22+ and Baileys WhatsApp client, pairing-code login only (no QR login flow). The project includes a category menu patterned on the supplied DILZ BOT screenshots, custom commands, local games, optional DKEY-backed AI, NaZe-backed image and media downloads, local sticker/image/video processing and public search adapters.
 
+## Fast install from GitHub in Termux (phone)
+
+From Termux (phone only as SSH client if using a remote host) or the server console, stop the old bot first. In the existing Git clone, run:
+
+```sh
+cd ~/whatsapp-bot-aria
+git fetch origin && git reset --hard origin/aria-feature-continuation && git checkout -B aria-feature-continuation origin/aria-feature-continuation && bash setup.sh
+```
+
+This replaces tracked source files with the tested branch version; `.env` and `data/auth` are ignored by Git and are not removed. The setup script checks Node.js 22+, fills blank safe defaults in `.env` (prefix and the configured owner/pairing numbers), asks for optional NaZe/DKEY keys without echoing them, installs packages, runs tests and then starts the bot. Secrets are entered only into the local `.env`, never committed to GitHub. Pairing code appears in the bot terminal. If your folder is not a Git clone, clone the feature branch first, `cd` into it, then run `bash setup.sh`.
+
+If `whatsapp-bot-aria` already exists from an earlier clone and fails with a missing-export error, the safe option is to stop it and use a fresh folder name for the clone (for example `whatsapp-bot-aria-new`) then `cd whatsapp-bot-aria-new` before running the setup script. Keep the old `data/auth` private if you need the current linked session; do not publish or delete it accidentally.
+
 ## Install on a hosting panel (Kalo/Pterodactyl-style container)
 
 Panel containers commonly run as an unprivileged `container` user. Do **not** use `sudo`, `apt install`, or assume `tmux` is available. Use the panel's file manager, console, and Start/Stop/Restart controls; the panel supervises the bot process.
