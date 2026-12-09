@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 
 const SPECS = {
   naze: { env: 'NAZE_API_KEY', prefix: 'nz_live_', label: 'NaZe' },
-  dkey: { env: 'DKEY_API_KEY', prefix: 'sk-bansos-', label: 'DKEY' },
+  dkey: { env: 'DKEY_API_KEY', prefixes: ['dkeysk-bansos-', 'sk-bansos-'], label: 'DKEY' },
 };
 const locks = new Map();
 
@@ -13,8 +13,9 @@ export function validatePrivateKey(provider, value) {
   const spec = keySpec(provider);
   if (!spec) return 'Provider tidak dikenal.';
   const key = String(value || '').trim();
-  if (key.length < 16 || key.length > 512 || /\\s/.test(key) || /[\\u0000-\\u001f\\u007f]/.test(key)) return 'Format key tidak valid.';
-  if (!key.startsWith(spec.prefix)) return `Format prefix ${spec.prefix}… tidak cocok.`;
+  if (key.length < 16 || key.length > 512 || /\s/.test(key) || /[\u0000-\u001f\u007f]/.test(key)) return 'Format key tidak valid.';
+  const prefixes = spec.prefixes || [spec.prefix];
+  if (!prefixes.some(prefix => key.startsWith(prefix))) return `Format prefix ${prefixes.join(' atau ')} tidak cocok.`;
   return null;
 }
 
@@ -41,11 +42,11 @@ export async function storePrivateKey(provider, value, envPath = path.resolve(pr
     } catch (e) {
       if (e.code !== 'ENOENT') throw e;
     }
-    const lines = content.split(/\\r?\\n/);
+    const lines = content.split(/\r?\n/);
     const assignment = `${spec.env}=${key}`;
     let found = false;
     const rewritten = lines.map(line => {
-      if (new RegExp(`^\\\\s*(?:export\\\\s+)?${spec.env}\\\\s*=`).test(line)) {
+      if (new RegExp(`^\\s*(?:export\\s+)?${spec.env}\\s*=`).test(line)) {
         if (found) return null;
         found = true;
         return assignment;
@@ -56,7 +57,7 @@ export async function storePrivateKey(provider, value, envPath = path.resolve(pr
       while (rewritten.length && rewritten.at(-1) === '') rewritten.pop();
       rewritten.push(assignment);
     }
-    const output = `${rewritten.join('\\n').replace(/\\n*$/, '\\n')}`;
+    const output = `${rewritten.join('\n').replace(/\n*$/, '\n')}`;
     const dir = path.dirname(target);
     const temp = path.join(dir, `.env.${randomUUID()}.tmp`);
     try {
