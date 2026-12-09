@@ -27,3 +27,12 @@ test('tt sends video and MP3; play sends audio then lyrics or no lirik', async (
     assert.ok(sent[0][1].audio);assert.match(sent[1][1].text,/no lirik/);
   } finally {globalThis.fetch=oldFetch;if(oldKey===undefined)delete process.env.NAZE_API_KEY;else process.env.NAZE_API_KEY=oldKey;}
 });
+
+test('play tetap mencari lirik walau unduh MP3 gagal', async () => {
+  const oldFetch=globalThis.fetch, oldKey=process.env.NAZE_API_KEY; process.env.NAZE_API_KEY='unit-test';
+  const sent=[];
+  globalThis.fetch=async(url)=>{if(String(url).includes('/download/y2meta/mp3'))return new Response('upstream error',{status:502});return new Response('',{status:404});};
+  const sock={sendMessage:async(...args)=>{sent.push(args);return{key:{id:'x'}};}};
+  try {await handleMessages(sock,[{key:{remoteJid:'user@s.whatsapp.net'},message:{conversation:'.play https://youtu.be/abc'}}]);assert.match(sent[0][1].text,/HTTP 502/);assert.match(sent[1][1].text,/no lirik/);}
+  finally {globalThis.fetch=oldFetch;if(oldKey===undefined)delete process.env.NAZE_API_KEY;else process.env.NAZE_API_KEY=oldKey;}
+});
