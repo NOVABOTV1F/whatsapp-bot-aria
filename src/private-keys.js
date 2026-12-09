@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 
 const SPECS = {
   naze: { env: 'NAZE_API_KEY', prefix: 'nz_live_', label: 'NaZe' },
-  dkey: { env: 'DKEY_API_KEY', prefix: 'sk-bansos-', label: 'DKEY' },
+  dkey: { env: 'DKEY_API_KEY', prefixes: ['dkeysk-bansos-', 'sk-bansos-'], label: 'DKEY' },
 };
 const locks = new Map();
 
@@ -14,7 +14,8 @@ export function validatePrivateKey(provider, value) {
   if (!spec) return 'Provider tidak dikenal.';
   const key = String(value || '').trim();
   if (key.length < 16 || key.length > 512 || /\\s/.test(key) || /[\\u0000-\\u001f\\u007f]/.test(key)) return 'Format key tidak valid.';
-  if (!key.startsWith(spec.prefix)) return `Format prefix ${spec.prefix}… tidak cocok.`;
+  const prefixes = spec.prefixes || [spec.prefix];
+  if (!prefixes.some(prefix => key.startsWith(prefix))) return `Format prefix ${prefixes.join(' atau ')} tidak cocok.`;
   return null;
 }
 

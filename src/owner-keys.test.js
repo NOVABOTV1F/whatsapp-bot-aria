@@ -6,10 +6,12 @@ import fs from 'node:fs/promises';
 import { storePrivateKey, validatePrivateKey } from './private-keys.js';
 
 const fakeNaze='nz_live_test_key_0123456789';
-const fakeDkey='sk-bansos-test_key_0123456789';
+const fakeDkey='dkeysk-bansos-test_key_0123456789';
+const legacyFakeDkey='sk-bansos-test_key_0123456789';
 test('owner key format validation does not echo submitted secrets',()=>{
  assert.equal(validatePrivateKey('naze',fakeNaze),null);
  assert.equal(validatePrivateKey('dkey',fakeDkey),null);
+ assert.equal(validatePrivateKey('dkey',legacyFakeDkey),null);
  const error=validatePrivateKey('naze',fakeDkey);
  assert.match(error,/prefix/);assert.doesNotMatch(error,new RegExp(fakeDkey));
 });
