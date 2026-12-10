@@ -1,7 +1,7 @@
 import { commandGroups, resolveCommand } from './commands.js';
 import { sendMenu, sendAllMenu, menuMediaStatus, sendMenuMedia, saveMenuMedia, clearMenuMedia } from './menu.js';
 import { askAI, extractAIProvider, selectAIProvider, selectedAIProvider } from './ai.js';
-import { createBratSticker, createBratVideo, upscaleImage, stickerFromVideo, extractVideoAudio, createSoundSticker, improveVideo } from './media-tools.js';
+import { createBratSticker, createBratVideo, upscaleImage, stickerFromVideo, extractVideoAudio, createSoundSticker, createSoundStickerFromImage, improveVideo } from './media-tools.js';
 import { downloadContentFromMessage, generateWAMessageFromContent, prepareWAMessageMedia } from '@whiskeysockets/baileys';
 import { youtubeSearch, googleSearch } from './public-search.js';
 import { downloadLocalVideo, downloadLocalMp3, validSource } from './local-downloader.js';
@@ -10,7 +10,7 @@ import { findSyncedLyrics } from './media-lyrics.js';
 import { maskKey } from './private-keys.js';
 const prefix=process.env.BOT_PREFIX||'.';
 const byName=new Map(Object.entries(commandGroups).flatMap(([g,cs])=>cs.map(c=>[c.toLowerCase(),g])));
-const directCommands=new Set(['menu','menuall','menuvideo','menusound','menustatus','menuclear','owner','play','tt','sa','brat','bratpjg','hd','hdv','open','close','ping','search','google','ytscan','ytmusicsearch','ytmch','genefoto','ai','artikan','kamus','nolink','nohina','nosa18+','noubhpgm']);
+const directCommands=new Set(['menu','menuall','menuvideo','menusound','menustatus','menuclear','owner','play','tt','sa','tad','brat','bratpjg','hd','hdv','open','close','ping','search','google','ytscan','ytmusicsearch','ytmch','genefoto','ai','artikan','kamus','nolink','nohina','nosa18+','noubhpgm']);
 const models={gpt:'🤖 GPT',deepseek:'🧠 DeepSeek',flash:'⚡ Flash',glm:'✨ GLM'};
 const aiWaiting=new Set();
 const defaultMediaDownloaders={video:downloadLocalVideo,audio:downloadLocalMp3};
@@ -51,7 +51,11 @@ if(['play','tt'].includes(name)){
  }catch(e){await sock.sendMessage(jid,{text:`Gagal mengambil media: ${String(e?.message||'terjadi kesalahan').slice(0,200)}`},{quoted:msg});}
  continue;
 }
+if(name==='sa'||name==='tad'){const video=await getMediaBuffer(msg,'video');if(!video){await sock.sendMessage(jid,{text:`Balas video dengan .${name}; video minimal 30 detik dan maksimal 60 fps.`},{quoted:msg});continue;}try{const sound=await createSoundSticker(video);await sock.sendMessage(jid,{sticker:sound.sticker});await sock.sendMessage(jid,{audio:sound.audio,mimetype:'audio/mpeg',ptt:true});}catch(e){await sock.sendMessage(jid,{text:`Gagal membuat sticker/audio: ${e.message}`},{quoted:msg});}continue;}
+if(name==='saimage'){const image=await getMediaBuffer(msg,'image');if(!image){await sock.sendMessage(jid,{text:'Balas gambar dengan .saimage.'},{quoted:msg});continue;}try{const sticker=await createSoundStickerFromImage(image);await sock.sendMessage(jid,{sticker});await sock.sendMessage(jid,{text:'Stiker gambar siap. Balas stiker ini dengan .tad untuk membuat sticker suara dan mengirim audio.'},{quoted:msg});}catch(e){await sock.sendMessage(jid,{text:`Gagal membuat sticker: ${e.message}`},{quoted:msg});}continue;}
+if(name==='sa'||name==='tad'){const video=await getMediaBuffer(msg,'video');if(!video){await sock.sendMessage(jid,{text:`Balas video dengan .${name}; video minimal 30 detik dan maksimal 60 fps.`},{quoted:msg});continue;}try{const sound=await createSoundSticker(video);await sock.sendMessage(jid,{sticker:sound.sticker});await sock.sendMessage(jid,{audio:sound.audio,mimetype:'audio/mpeg',ptt:true});}catch(e){await sock.sendMessage(jid,{text:`Gagal membuat sticker/audio: ${e.message}`},{quoted:msg});}continue;}
 if(name==='sa'){const video=await getMediaBuffer(msg,'video');if(!video){await sock.sendMessage(jid,{text:'Balas video dengan .sa.'},{quoted:msg});continue;}try{const sound=await createSoundSticker(video);await sock.sendMessage(jid,{sticker:sound.sticker});await sock.sendMessage(jid,{audio:sound.audio,mimetype:'audio/mpeg',ptt:true});}catch(e){await sock.sendMessage(jid,{text:`Gagal membuat sticker/audio: ${e.message}`},{quoted:msg});}continue;}
+if(name==='saimage'){const image=await getMediaBuffer(msg,'image');if(!image){await sock.sendMessage(jid,{text:'Balas gambar dengan .saimage.'},{quoted:msg});continue;}try{const sticker=await createSoundStickerFromImage(image);await sock.sendMessage(jid,{sticker});await sock.sendMessage(jid,{text:'Stiker gambar siap. Balas stiker ini dengan .tad untuk membuat sticker suara dan mengirim audio.'},{quoted:msg});}catch(e){await sock.sendMessage(jid,{text:`Gagal membuat sticker: ${e.message}`},{quoted:msg});}continue;}
 if(name==='brat'){try{await sock.sendMessage(jid,{sticker:await createBratSticker(arg)},{quoted:msg});}catch(e){await sock.sendMessage(jid,{text:e.message},{quoted:msg});}continue;}
 if(name==='bratpjg'){try{await sock.sendMessage(jid,{video:await createBratVideo(arg),mimetype:'video/mp4',gifPlayback:true},{quoted:msg});}catch(e){await sock.sendMessage(jid,{text:e.message},{quoted:msg});}continue;}
 if(name==='hd'||name==='hdv'){const kind=name==='hd'?'image':'video',media=await getMediaBuffer(msg,kind);if(!media){await sock.sendMessage(jid,{text:`Balas ${kind==='image'?'foto':'video'} dengan .${name}.`},{quoted:msg});continue;}try{const result=kind==='image'?await upscaleImage(media):await improveVideo(media);await sock.sendMessage(jid,kind==='image'?{image:result,caption:'Foto diperbesar.'}:{video:result,mimetype:'video/mp4',caption:'Video diproses.'},{quoted:msg});}catch(e){await sock.sendMessage(jid,{text:`Gagal memproses media: ${e.message}`},{quoted:msg});}continue;}
