@@ -39,9 +39,6 @@ seed_default BOT_PREFIX
 seed_default OWNER_NUMBER
 seed_default PAIRING_NUMBER
 
-read -r -s -p "NaZe API key baru (Enter untuk lewati): " naze_key; printf '\n'
-if [ -n "$naze_key" ]; then write_env NAZE_API_KEY "$naze_key"; fi
-unset naze_key
 read -r -s -p "DKEY API key (Enter untuk lewati): " dkey_key; printf '\n'
 if [ -n "$dkey_key" ]; then write_env DKEY_API_KEY "$dkey_key"; fi
 unset dkey_key
@@ -49,6 +46,6 @@ chmod 600 .env
 
 npm install
 npm run check
-printf '\nSetup selesai. Nomor pairing & owner sudah disiapkan; API keys tetap privat dalam .env lokal.\n'
+printf '\nSetup selesai. Nomor pairing & owner sudah disiapkan; DKEY tetap privat dalam .env lokal.\n'
 printf 'Bot mulai sekarang. Pairing code akan muncul di terminal; jangan bagikan.\n\n'
 exec npm start
