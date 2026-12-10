@@ -1,34 +1,30 @@
 # WhatsApp Bot Aria
 
-Node.js 22+ and Baileys WhatsApp client, pairing-code login only (no QR login flow). The project includes a category menu branded ARIA, custom commands, local games, optional DKEY-backed AI, NaZe-backed image and media downloads, local sticker/image/video processing and public search adapters.
+Node.js 22+ and Baileys WhatsApp client; pairing-code login only (no QR flow). It includes Aria category menu, custom commands, local games, optional DKEY AI, server-side yt-dlp media downloads, local media processing and public-search adapters.
 
-## Fast install from GitHub in Termux (phone)
+## Safe update on your server
 
-From Termux (phone only as SSH client if using a remote host) or the server console, stop the old bot first. In the existing Git clone, run:
+Run commands in the server panel terminal or an SSH session that is already connected to the server. Termux on your phone can be the SSH client; **do not install or run the bot on the phone**. Back up `data/auth` and `.env` privately. Do not upload or paste either backup. Stop Aria from your server panel, then in the bot folder:
 
 ```sh
 cd ~/whatsapp-bot-aria
-git fetch origin && git reset --hard origin/aria-feature-continuation && git checkout -B aria-feature-continuation origin/aria-feature-continuation && bash setup.sh
+git status --short
+git fetch origin
+# Review existing changes first. Do not use git reset --hard.
+git checkout aria-feature-continuation
+git pull --ff-only origin aria-feature-continuation
+npm install
+npm run check
 ```
 
-This replaces tracked source files with the tested branch version; `.env` and `data/auth` are ignored by Git and are not removed. The setup script checks Node.js 22+, fills blank safe defaults in `.env` (prefix and the configured owner/pairing numbers), asks for optional NaZe/DKEY keys without echoing them, installs packages, runs tests and then starts the bot. Secrets are entered only into the local `.env`, never committed to GitHub. Pairing code appears in the bot terminal. If your folder is not a Git clone, clone the feature branch first, `cd` into it, then run `bash setup.sh`.
+Only restart the bot from the panel after `npm run check` passes. `setup.sh` installs, tests and starts the bot immediately; use it only if you want that behavior. Preserve `.env` and `data/auth`. Pairing code is only needed if the linked session is actually lost; no QR login.
 
-## Local media downloads (Termux)
+## `.play` and `.tt` media requirements
 
-`.play` and `.tt` first try NaZe; when that service rejects/fails, they fall back to local `yt-dlp` on the same Termux server. This avoids the observed NaZe HTTP 400/502 path, but source-site restrictions, network availability and legal rights still apply. Files are capped at 80 MB, and the bot removes each completed/failed yt-dlp temporary job. The local fallback needs Python, `yt-dlp[default]` and FFmpeg. In the bot directory, run once in Termux:
+Both commands take a public YouTube/TikTok URL. In production, they depend on `yt-dlp` and FFmpeg being installed in the **same server/container environment that runs Aria**. `.play`/`.tt` try to send the MP4 video, then MP3 audio, then synchronized lyrics only when LRCLIB gives an exact track/artist match; otherwise they reply `no lirik`. Source restrictions, unavailable/deleted videos, region/login restrictions, extractor changes, copyright restrictions, server egress and 80 MB/2-minute limits can prevent downloads. The bot does not bypass them. This has only been tested with stub downloaders and mocked metadata/lyrics; live TikTok/YouTube/WhatsApp operation still needs a smoke test on your server after update.
 
-```sh
-bash scripts/install-termux-media.sh
-```
+For a Debian server, install yt-dlp and FFmpeg via the server's package/environment manager, then restart Aria. The optional `scripts/install-termux-media.sh` is for a bot hosted in Termux only; it does not install dependencies on a separate VPS/panel.
 
-Then restart Aria. Or install manually following yt-dlp's official Android/Termux guide: <https://github.com/yt-dlp/yt-dlp/wiki/Installation#android>. This optional script uses Termux `pkg` and pip; it does not install anything on a separate remote VPS/panel.
+## Menu, feature limits and privacy
 
-## Menu media forwarding and storage cleanup
-
-To let `.menu` and `.menuall` auto-forward the sound and video, send/forward each permitted media item to the owner bot's private chat, then reply to the audio with `.menusound` and to the video with `.menuvideo`. The bot keeps those original WhatsApp messages in memory and forwards them with WhatsApp's forwarded label on menu calls. Re-send the source media after restarting the bot because this setup is session-memory-only. Do not assume the bot can read or copy items pinned in a group/channel unless it is a member and the media is available to that account.
-
-A janitor checks only `data/media/` and `data/downloads/` every 30 minutes and at startup. If their combined file size is above 2.5 GiB, it deletes the oldest files (older than one hour) until the total is at or below 2 GiB. It never targets `data/auth/`, `.env`, or other user files. This cleanup is not a full-disk/database cleaner.
-
-The menu uses a directly-renderable anime portrait image by default: https://upload.wikimedia.org/wikipedia/commons/5/5d/Anime_girl_portrait.jpg. Wikimedia Commons file page identifies it as an AI-generated anime portrait and marks it CC0 1.0: https://commons.wikimedia.org/wiki/File:Anime_girl_portrait.jpg. Use `MENU_IMAGE_URL` to override it or `MENU_IMAGE` for a local file. The provided TikTok sample is linked in the menu as a sound reference, but is not converted or sent as MP3. The previous `MENU_AUDIO` local-file fallback remains optional; the bot also supports owner-supplied forwarded audio/video as described above.
-
-Never put provider keys in source control or chat; use the server `.env`.
+`.menu` uses a WhatsApp interactive category selector and falls back to numbered text where interactive sends fail. `.menuall` lists only Aria features. Image API failures use a text fallback. Feature availability varies with configured external services. Keep provider keys in the private server `.env`; never commit or send them in chat.
