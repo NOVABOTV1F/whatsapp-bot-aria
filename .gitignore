@@ -2,5 +2,6 @@ node_modules/
 .env
 data/auth/
 data/downloads/
+data/menu-assets/
 *.log
 .DS_Store

@@ -3,48 +3,28 @@ import assert from 'node:assert/strict';
 import os from 'node:os';
 import path from 'node:path';
 import fs from 'node:fs/promises';
-import { storePrivateKey, validatePrivateKey } from './private-keys.js';
+import { handleMessages } from './handlers.js';
+import { maskKey } from './private-keys.js';
+const makeSock=sent=>({sendMessage:async(...args)=>{sent.push(args);return{key:{id:`m${sent.length}`}}}});
+test('owner command is owner-only and never reveals an unmasked credential',async()=>{
+ const previous=process.env.OWNER_NUMBER,previousKey=process.env.DKEY_API_KEY;
+ process.env.OWNER_NUMBER='628765432100';process.env.DKEY_API_KEY='dkeysk-test-hidden-secret-value';
+ const sent=[];const sock=makeSock(sent);
+ try{
+  await handleMessages(sock,[{key:{remoteJid:'628765432100@s.whatsapp.net'},message:{conversation:'.owner'}}]);
+  assert.match(sent.at(-1)[1].text,/DKEY:/);assert.equal(sent.at(-1)[1].text.includes(process.env.DKEY_API_KEY),false);assert.match(sent.at(-1)[1].text,/dkey…alue/);
+  await handleMessages(sock,[{key:{remoteJid:'628111111111@s.whatsapp.net'},message:{conversation:'.owner'}}]);
+  assert.match(sent.at(-1)[1].text,/ditolak/i);
+  assert.equal(maskKey('short'),'belum disetel');
+ }finally{if(previous===undefined)delete process.env.OWNER_NUMBER;else process.env.OWNER_NUMBER=previous;if(previousKey===undefined)delete process.env.DKEY_API_KEY;else process.env.DKEY_API_KEY=previousKey;}
+});
 
-const fakeNaze='nz_live_test_key_0123456789';
-const fakeDkey='dkeysk-bansos-test_key_0123456789';
-const legacyFakeDkey='sk-bansos-test_key_0123456789';
-test('owner key format validation does not echo submitted secrets',()=>{
- assert.equal(validatePrivateKey('naze',fakeNaze),null);
- assert.equal(validatePrivateKey('dkey',fakeDkey),null);
- assert.equal(validatePrivateKey('dkey',legacyFakeDkey),null);
- const error=validatePrivateKey('naze',fakeDkey);
- assert.match(error,/prefix/);assert.doesNotMatch(error,new RegExp(fakeDkey));
-});
-test('key rotation atomically persists a private env file and does not expose key in result',async()=>{
- const dir=await fs.mkdtemp(path.join(os.tmpdir(),'aria-owner-key-'));
+test('private key command refuses chat-supplied key values',async()=>{
+ const previous=process.env.OWNER_NUMBER,previousKey=process.env.DKEY_API_KEY;
+ process.env.OWNER_NUMBER='628765432100';process.env.DKEY_API_KEY='kept-private-env-value';
+ const sent=[];
  try{
-  const env=path.join(dir,'.env');await fs.writeFile(env,['BOT_PREFIX=.', 'NAZE_API_KEY=oldvalue', 'OTHER=value', ''].join(String.fromCharCode(10)),{mode:0o600});
-  const prior=process.env.NAZE_API_KEY;
-  const result=await storePrivateKey('naze',fakeNaze,env);
-  const file=await fs.readFile(env,'utf8');
-  assert.deepEqual(file.split(/\r?\n/).filter(Boolean),['BOT_PREFIX=.',`NAZE_API_KEY=${fakeNaze}`,'OTHER=value']);
-  assert.equal((await fs.stat(env)).mode&0o777,0o600);
-  assert.deepEqual(result,{env:'NAZE_API_KEY',label:'NaZe'});assert.equal(process.env.NAZE_API_KEY,fakeNaze);
-  if(prior===undefined)delete process.env.NAZE_API_KEY;else process.env.NAZE_API_KEY=prior;
- } finally {await fs.rm(dir,{recursive:true,force:true});}
-});
-test('owner panel commands are owner-only and key rotation is processed in private chat', async()=>{
- const previousOwner=process.env.OWNER_NUMBER,previousNaze=process.env.NAZE_API_KEY;
- process.env.OWNER_NUMBER='628765432100';
- const {handleMessages}=await import('./handlers.js');
- const sent=[];const sock={sendMessage:async(...args)=>{sent.push(args);return{key:{id:'test'}}}};
- try{
-  const user={key:{remoteJid:'628765432100@s.whatsapp.net'},message:{conversation:'.o'}};
-  await handleMessages(sock,[user]);
-  assert.match(sent.at(-1)[1].text,/PANEL OWNER MUTLAK/);
-  assert.ok(sent.at(-1)[1].text.includes('.newkey-dkey'));
-  assert.doesNotMatch(sent.at(-1)[1].text,/(?:sk-bansos|nz_live)_/);
-  sent.length=0;
-  await handleMessages(sock,[{key:{remoteJid:'628000000001@s.whatsapp.net'},message:{conversation:'.newkey-naze nz_live_test_key_0123456789'}}]);
-  assert.match(sent.at(-1)[1].text,/Akses owner ditolak/);
-  sent.length=0;
-  await handleMessages(sock,[{key:{remoteJid:'628765432100-1@g.us'},message:{conversation:'.newkey-naze nz_live_test_key_0123456789'}}]);
-  assert.match(sent.at(-1)[1].text,/chat pribadi/);
-  assert.notEqual(process.env.NAZE_API_KEY,'nz_live_test_key_0123456789');
- } finally {if(previousOwner===undefined)delete process.env.OWNER_NUMBER;else process.env.OWNER_NUMBER=previousOwner;if(previousNaze===undefined)delete process.env.NAZE_API_KEY;else process.env.NAZE_API_KEY=previousNaze;}
+  await handleMessages(makeSock(sent),[{key:{remoteJid:'628765432100@s.whatsapp.net'},message:{conversation:'.newkey-dkey do-not-save-this'}}]);
+  assert.match(sent.at(-1)[1].text,/secure server environment/i);assert.equal(process.env.DKEY_API_KEY,'kept-private-env-value');assert.equal(sent.at(-1)[1].text.includes('do-not-save-this'),false);
+ }finally{if(previous===undefined)delete process.env.OWNER_NUMBER;else process.env.OWNER_NUMBER=previous;if(previousKey===undefined)delete process.env.DKEY_API_KEY;else process.env.DKEY_API_KEY=previousKey;}
 });

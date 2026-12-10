@@ -1,34 +1,37 @@
 # WhatsApp Bot Aria
 
-Node.js 22+ and Baileys WhatsApp client, pairing-code login only (no QR login flow). The project includes a category menu branded ARIA, custom commands, local games, optional DKEY-backed AI, NaZe-backed image and media downloads, local sticker/image/video processing and public search adapters.
+Node.js 22+ and Baileys WhatsApp client; pairing-code login only (no QR flow). It includes Aria category menu, custom commands, local games, optional DKEY AI, server-side yt-dlp media downloads, local media processing and public-search adapters.
 
-## Fast install from GitHub in Termux (phone)
+## Safe update on your server
 
-From Termux (phone only as SSH client if using a remote host) or the server console, stop the old bot first. In the existing Git clone, run:
+Run commands in the server panel terminal or an SSH session already connected to the server. Termux may be an SSH client; **do not install or run the bot on your phone**. Back up `data/auth` and `.env` privately. Do not upload or paste either backup. Stop Aria from the server panel, then inspect local changes:
 
 ```sh
 cd ~/whatsapp-bot-aria
-git fetch origin && git reset --hard origin/aria-feature-continuation && git checkout -B aria-feature-continuation origin/aria-feature-continuation && bash setup.sh
+git status --short
 ```
 
-This replaces tracked source files with the tested branch version; `.env` and `data/auth` are ignored by Git and are not removed. The setup script checks Node.js 22+, fills blank safe defaults in `.env` (prefix and the configured owner/pairing numbers), asks for optional NaZe/DKEY keys without echoing them, installs packages, runs tests and then starts the bot. Secrets are entered only into the local `.env`, never committed to GitHub. Pairing code appears in the bot terminal. If your folder is not a Git clone, clone the feature branch first, `cd` into it, then run `bash setup.sh`.
+If `git pull --ff-only origin aria-feature-continuation` reports that a local `package-lock.json` would be overwritten, do not delete/reset/stash it blindly. Preserve a private copy outside the repository first, inspect any other changed files, then move only the reviewed conflicting file outside the checkout and retry fast-forward. Do not use `git reset --hard`.
 
-## Local media downloads (Termux)
-
-`.play` and `.tt` first try NaZe; when that service rejects/fails, they fall back to local `yt-dlp` on the same Termux server. This avoids the observed NaZe HTTP 400/502 path, but source-site restrictions, network availability and legal rights still apply. Files are capped at 80 MB, and the bot removes each completed/failed yt-dlp temporary job. The local fallback needs Python, `yt-dlp[default]` and FFmpeg. In the bot directory, run once in Termux:
+After the update succeeds, run:
 
 ```sh
-bash scripts/install-termux-media.sh
+npm install
+npm run check
 ```
 
-Then restart Aria. Or install manually following yt-dlp's official Android/Termux guide: <https://github.com/yt-dlp/yt-dlp/wiki/Installation#android>. This optional script uses Termux `pkg` and pip; it does not install anything on a separate remote VPS/panel.
+Restart from the panel only after the full check passes. `setup.sh` installs, tests and starts the bot immediately; use it only if you explicitly want that behavior. Preserve `.env` and `data/auth`. Pairing code only if the existing linked session is lost; no QR login.
 
-## Menu media forwarding and storage cleanup
+## `.play`, `.tt`, and `.ytmch` media requirements
 
-To let `.menu` and `.menuall` auto-forward the sound and video, send/forward each permitted media item to the owner bot's private chat, then reply to the audio with `.menusound` and to the video with `.menuvideo`. The bot keeps those original WhatsApp messages in memory and forwards them with WhatsApp's forwarded label on menu calls. Re-send the source media after restarting the bot because this setup is session-memory-only. Do not assume the bot can read or copy items pinned in a group/channel unless it is a member and the media is available to that account.
+`.play` and `.tt` take a public YouTube/TikTok URL; `.ytmch <kata>` searches YouTube and sends numbered results with direct links. `.ytmusicsearch` remains an alias for compatibility. In production, `.play`/`.tt` depend on `yt-dlp` and FFmpeg being available in the same process/container PATH. They independently try video MP4 and audio MP3 so one output can still be sent if the other fails; a synchronized `.lrc` is attached only when LRCLIB returns an exact track/artist match. Otherwise the bot reports `no lirik`. Source restrictions, unavailable/deleted content, region/login restrictions, extractor changes, copyright restrictions, server egress and 80 MB/2-minute limits may prevent downloads. No protections are bypassed. Unit tests use stub downloaders and mocked metadata/lyrics; live YouTube/TikTok/WhatsApp operation still requires a server smoke test.
 
-A janitor checks only `data/media/` and `data/downloads/` every 30 minutes and at startup. If their combined file size is above 2.5 GiB, it deletes the oldest files (older than one hour) until the total is at or below 2 GiB. It never targets `data/auth/`, `.env`, or other user files. This cleanup is not a full-disk/database cleaner.
+## Anime menu and selected video
 
-The menu uses a directly-renderable anime portrait image by default: https://upload.wikimedia.org/wikipedia/commons/5/5d/Anime_girl_portrait.jpg. Wikimedia Commons file page identifies it as an AI-generated anime portrait and marks it CC0 1.0: https://commons.wikimedia.org/wiki/File:Anime_girl_portrait.jpg. Use `MENU_IMAGE_URL` to override it or `MENU_IMAGE` for a local file. The provided TikTok sample is linked in the menu as a sound reference, but is not converted or sent as MP3. The previous `MENU_AUDIO` local-file fallback remains optional; the bot also supports owner-supplied forwarded audio/video as described above.
+`.menu` sends one anime-style image with a short list of main commands in the image caption, followed by the configured menu video only. It tries a fresh online image first and falls back to the bundled anime illustration if the endpoint is down (for example HTTP 503). It uses no buttons or category list; run commands directly by name. `.menuall` remains a separate text listing.
 
-Never put provider keys in source control or chat; use the server `.env`.
+An owner can configure the clip from a private chat: reply to the chosen video with `.menuvideo`. Reply to a video with `.menusound` to extract and save its audio (FFmpeg required), or reply to an audio message with `.menusound`. After `npm run check`, configure your chosen video privately; do not commit it to GitHub. `.menustatus` reports saved assets and `.menuclear` removes them. Menu clips/audio are kept in `data/menu-assets/` (ignored by Git). The uploaded example is not automatically installed to your server; use the owner command after pulling the update.
+
+## Privacy and feature limits
+
+Keep provider keys in the private server `.env`; never commit or send them in chat. Feature availability depends on external services and server configuration. `data/menu-assets/` contains user-provided media and stays local to the server checkout.

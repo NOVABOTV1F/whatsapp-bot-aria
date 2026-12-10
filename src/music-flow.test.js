@@ -1,12 +1,45 @@
 import test from 'node:test';
-import { downloadNazeVideo, downloadNazeMp3 } from './naze-api.js';
-import { downloadLocalVideo, downloadLocalMp3 } from './local-downloader.js';
 import assert from 'node:assert/strict';
-const { handleMessages, setMediaDownloadersForTest } = await import('./handlers.js');
-const originals={nazeVideo:downloadNazeVideo,nazeAudio:downloadNazeMp3,localVideo:downloadLocalVideo,localAudio:downloadLocalMp3};
-function inject(overrides={}) { setMediaDownloadersForTest({...originals,...overrides}); }
-const makeSock=sent=>({sendMessage:async(...args)=>(sent.push(args),{key:{id:`sent-${sent.length}`}})});
-const boom=()=>{throw new Error('stubbed downloader; network must not be used in tests');};
-test('tt sends video and audio then lyrics availability result',async()=>{const sent=[];inject({nazeVideo:boom,nazeAudio:boom,localVideo:async()=>({buffer:Buffer.from('v'),mime:'video/mp4'}),localAudio:async()=>({buffer:Buffer.from('a'),mime:'audio/mpeg'})});const oldFetch=globalThis.fetch;globalThis.fetch=async url=>String(url).includes('tiktok.com/oembed')?new Response('bad',{status:500}):new Response('[]',{status:200});try{await handleMessages(makeSock(sent),[{key:{remoteJid:'user@s.whatsapp.net'},message:{conversation:'.tt https://www.tiktok.com/@aria/video/123'}}]);assert.ok(sent.some(x=>x[1].video));assert.ok(sent.some(x=>x[1].audio));assert.ok(sent.some(x=>/no lirik/i.test(x[1].text||'')));}finally{globalThis.fetch=oldFetch;inject();}});
-test('play sends video, MP3 and timestamped LRC document for an exact lyrics match',async()=>{const sent=[];inject({nazeVideo:boom,nazeAudio:boom,localVideo:async()=>({buffer:Buffer.from('v'),mime:'video/mp4'}),localAudio:async()=>({buffer:Buffer.from('a'),mime:'audio/mpeg'})});const oldFetch=globalThis.fetch;globalThis.fetch=async url=>{if(String(url).includes('youtube.com/oembed'))return new Response(JSON.stringify({title:'Song Title',author_name:'Artist Name'}),{status:200});if(String(url).includes('lrclib.net/api/search'))return new Response(JSON.stringify([{trackName:'Song Title',artistName:'Artist Name',syncedLyrics:'[00:01.00]Hello',plainLyrics:'Hello'}]),{status:200});throw new Error('Unexpected network call');};try{await handleMessages(makeSock(sent),[{key:{remoteJid:'user@s.whatsapp.net'},message:{conversation:'.play https://youtu.be/abc'}}]);assert.ok(sent.some(x=>x[1].video));assert.ok(sent.some(x=>x[1].audio));assert.ok(sent.some(x=>/bertimestamp/i.test(x[1].text||'')));const doc=sent.find(x=>x[1].document);assert.ok(doc);assert.match(doc[1].fileName,/\.lrc$/);assert.equal(doc[1].document.toString(),'[00:01.00]Hello');}finally{globalThis.fetch=oldFetch;inject();}});
-test('no lyrics match reports no lirik',async()=>{const sent=[];inject({nazeVideo:boom,nazeAudio:boom,localVideo:boom,localAudio:boom});const oldFetch=globalThis.fetch;globalThis.fetch=async()=>new Response('bad',{status:500});try{await handleMessages(makeSock(sent),[{key:{remoteJid:'user@s.whatsapp.net'},message:{conversation:'.play https://youtu.be/abc'}}]);assert.ok(sent.some(x=>/no lirik/i.test(x[1].text||'')));}finally{globalThis.fetch=oldFetch;inject();}});
+import { handleMessages, setMediaDownloadersForTest } from './handlers.js';
+
+const passVideo = async () => ({ buffer: Buffer.from('video'), mime: 'video/mp4', title: 'TikTok song', artist: 'Creator' });
+const passAudio = async () => ({ buffer: Buffer.from('audio'), mime: 'audio/mpeg' });
+const sockFor = sent => ({ sendMessage: async (...args) => { sent.push(args); return { key: { id: `sent-${sent.length}` } }; } });
+const send = (sock, command) => handleMessages(sock, [{ key: { remoteJid: 'user@s.whatsapp.net' }, message: { conversation: command } }]);
+
+test('tt sends video and audio when stub downloaders return both', async () => {
+ const sent=[]; const old=globalThis.fetch;
+ setMediaDownloadersForTest({ video: passVideo, audio: passAudio });
+ globalThis.fetch=async url=>String(url).includes('tiktok.com/oembed')?new Response(JSON.stringify({title:'TikTok song',author_name:'Creator'}),{status:200}):new Response(JSON.stringify([{trackName:'TikTok song',artistName:'Creator',syncedLyrics:'[00:01.00]Lyric'}]),{status:200});
+ try {
+  await send(sockFor(sent), '.tt https://www.tiktok.com/@aria/video/123');
+  assert.ok(sent.some(x=>x[1].video)); assert.ok(sent.some(x=>x[1].audio));
+  assert.ok(sent.some(x=>x[1].document));
+ } finally { globalThis.fetch=old; setMediaDownloadersForTest(); }
+});
+
+test('play attaches only matching timestamped lyrics as LRC', async () => {
+ const sent=[]; const old=globalThis.fetch;
+ setMediaDownloadersForTest({ video: async () => ({ buffer: Buffer.from('video'), mime: 'video/mp4', title: 'Song Title', artist: 'Artist Name' }), audio: passAudio });
+ globalThis.fetch=async url=>{
+  if(String(url).includes('youtube.com/oembed')) return new Response(JSON.stringify({title:'Song Title',author_name:'Artist Name'}),{status:200});
+  if(String(url).includes('lrclib.net/api/search')) return new Response(JSON.stringify([{trackName:'Song Title',artistName:'Artist Name',syncedLyrics:'[00:01.00]Hello'}]),{status:200});
+  throw new Error('Unexpected network call');
+ };
+ try {
+  await send(sockFor(sent), '.play https://youtu.be/abc');
+  assert.ok(sent.some(x=>x[1].video)); assert.ok(sent.some(x=>x[1].audio));
+  const doc=sent.find(x=>x[1].document); assert.ok(doc); assert.match(doc[1].fileName,/\.lrc$/);
+  assert.equal(doc[1].document.toString(),'[00:01.00]Hello');
+ } finally { globalThis.fetch=old; setMediaDownloadersForTest(); }
+});
+
+test('play reports no lirik when no synchronized match exists', async () => {
+ const sent=[]; const old=globalThis.fetch;
+ setMediaDownloadersForTest({ video: passVideo, audio: passAudio });
+ globalThis.fetch=async()=>new Response('[]',{status:200});
+ try {
+  await send(sockFor(sent), '.play https://youtu.be/abc');
+  assert.ok(sent.some(x=>/no lirik/i.test(x[1].text||'')));
+ } finally { globalThis.fetch=old; setMediaDownloadersForTest(); }
+});
