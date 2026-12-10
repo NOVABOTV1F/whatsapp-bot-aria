@@ -22,9 +22,9 @@ npm run check
 
 Restart from the panel only after the full check passes. `setup.sh` installs, tests and starts the bot immediately; use it only if you explicitly want that behavior. Preserve `.env` and `data/auth`. Pairing code only if the existing linked session is lost; no QR login.
 
-## `.play` and `.tt` media requirements
+## `.play`, `.tt`, and `.ytmch` media requirements
 
-Both commands take a public YouTube/TikTok URL. In production, they depend on `yt-dlp` and FFmpeg being installed in the same server/container environment as Aria. They try to send MP4 video, MP3 audio, then a synchronized `.lrc` only if LRCLIB returns an exact track/artist match; otherwise they reply `no lirik`. Source restrictions, unavailable/deleted content, region/login restrictions, extractor changes, copyright restrictions, server egress and 80 MB/2-minute limits may prevent downloads. No protections are bypassed. Unit tests use stub downloaders and mocked metadata/lyrics; live YouTube/TikTok/WhatsApp operation still requires a server smoke test.
+`.play` and `.tt` take a public YouTube/TikTok URL; `.ytmch <kata>` searches YouTube and sends numbered results with direct links. `.ytmusicsearch` remains an alias for compatibility. In production, `.play`/`.tt` depend on `yt-dlp` and FFmpeg being available in the same process/container PATH. They independently try video MP4 and audio MP3 so one output can still be sent if the other fails; a synchronized `.lrc` is attached only when LRCLIB returns an exact track/artist match. Otherwise the bot reports `no lirik`. Source restrictions, unavailable/deleted content, region/login restrictions, extractor changes, copyright restrictions, server egress and 80 MB/2-minute limits may prevent downloads. No protections are bypassed. Unit tests use stub downloaders and mocked metadata/lyrics; live YouTube/TikTok/WhatsApp operation still requires a server smoke test.
 
 ## Anime menu and selected video
 
