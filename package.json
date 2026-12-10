@@ -1,18 +1,1 @@
-{
-  "name": "whatsapp-bot-aria",
-  "version": "1.0.0",
-  "private": true,
-  "type": "module",
-  "description": "Bot WhatsApp dengan pairing code, kategori menu, AI DKEY, dan permainan lokal.",
-  "engines": { "node": ">=22" },
-  "scripts": {
-    "start": "node src/index.js",
-    "check": "node --check src/index.js && node --check src/commands.js && node --check src/menu.js && node --check src/handlers.js && node --check src/local-games.js && node --check src/ai.js && node --check src/media-tools.js && node --check src/public-search.js && node --check src/naze-api.js && node --check src/naze-api.test.js && node --check src/music-flow.test.js && node --check src/private-keys.js && node --check src/owner-keys.test.js && node --check src/local-downloader.js && node --check src/storage-maintenance.js && node --check src/storage-maintenance.test.js && node --check src/local-downloader.test.js && node --test"
-  },
-  "dependencies": {
-    "@whiskeysockets/baileys": "^7.1.0",
-    "dotenv": "^16.4.7",
-    "pino": "^9.6.0",
-    "sharp": "^0.35.6"
-  }
-}
+{"name":"whatsapp-bot-aria","version":"1.0.0","private":true,"type":"module","description":"Bot WhatsApp dengan pairing code, kategori menu, AI DKEY configurable.","engines":{"node":">=22"},"scripts":{"start":"node src/index.js","check":"node --check src/index.js && node --check src/commands.js && node --check src/menu.js && node --check src/handlers.js && node --check src/local-games.js && node --check src/ai.js && node --check src/media-tools.js && node --check src/free-image.js && node --check src/free-image.test.js && node --check src/public-search.js && node --check src/naze-api.js && node --check src/naze-api.test.js && node --check src/music-flow.test.js && node --check src/sound-sticker.test.js && node --check src/private-keys.js && node --check src/owner-keys.test.js && node --check src/local-downloader.js && node --check src/storage-maintenance.js && node --check src/storage-maintenance.test.js && node --check src/local-downloader.test.js && node --test"},"dependencies":{"@whiskeysockets/baileys":"^7.1.0","dotenv":"^16.4.7","pino":"^9.6.0","sharp":"^0.35.6","wa-sticker-formatter":"^4.4.4"},"overrides":{"sharp":"^0.35.6"}}
