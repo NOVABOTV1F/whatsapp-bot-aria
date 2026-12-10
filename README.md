@@ -26,11 +26,11 @@ Restart from the panel only after the full check passes. `setup.sh` installs, te
 
 Both commands take a public YouTube/TikTok URL. In production, they depend on `yt-dlp` and FFmpeg being installed in the same server/container environment as Aria. They try to send MP4 video, MP3 audio, then a synchronized `.lrc` only if LRCLIB returns an exact track/artist match; otherwise they reply `no lirik`. Source restrictions, unavailable/deleted content, region/login restrictions, extractor changes, copyright restrictions, server egress and 80 MB/2-minute limits may prevent downloads. No protections are bypassed. Unit tests use stub downloaders and mocked metadata/lyrics; live YouTube/TikTok/WhatsApp operation still requires a server smoke test.
 
-## Anime image, categories and your menu clip
+## Anime menu and selected video
 
-`.menu` always sends an anime-style image: it tries a fresh online image first and falls back to the bundled anime illustration if the endpoint is down (for example HTTP 503). Then it sends a plain-text numbered category list; reply with 1–7. There are no buttons in this menu path.
+`.menu` sends one anime-style image with a short list of main commands in the image caption, followed by the configured menu video only. It tries a fresh online image first and falls back to the bundled anime illustration if the endpoint is down (for example HTTP 503). It uses no buttons or category list; run commands directly by name. `.menuall` remains a separate text listing.
 
-An owner can configure the clip from a private chat: reply to the chosen video with `.menuvideo`. Reply to a video with `.menusound` to extract and save its audio (FFmpeg required), or reply to an audio message with `.menusound`. After `npm run check`, copy your chosen video to the server privately; do not commit it to GitHub. `.menustatus` reports saved assets and `.menuclear` removes them. Menu clips/audio are kept in `data/menu-assets/` (ignored by Git) and sent after the image and category list. The uploaded example is not automatically installed to your server; use the owner command after pulling the update.
+An owner can configure the clip from a private chat: reply to the chosen video with `.menuvideo`. Reply to a video with `.menusound` to extract and save its audio (FFmpeg required), or reply to an audio message with `.menusound`. After `npm run check`, configure your chosen video privately; do not commit it to GitHub. `.menustatus` reports saved assets and `.menuclear` removes them. Menu clips/audio are kept in `data/menu-assets/` (ignored by Git). The uploaded example is not automatically installed to your server; use the owner command after pulling the update.
 
 ## Privacy and feature limits
 
