@@ -4,27 +4,34 @@ Node.js 22+ and Baileys WhatsApp client; pairing-code login only (no QR flow). I
 
 ## Safe update on your server
 
-Run commands in the server panel terminal or an SSH session that is already connected to the server. Termux on your phone can be the SSH client; **do not install or run the bot on the phone**. Back up `data/auth` and `.env` privately. Do not upload or paste either backup. Stop Aria from your server panel, then in the bot folder:
+Run commands in the server panel terminal or an SSH session already connected to the server. Termux may be an SSH client; **do not install or run the bot on your phone**. Back up `data/auth` and `.env` privately. Do not upload or paste either backup. Stop Aria from the server panel, then inspect local changes:
 
 ```sh
 cd ~/whatsapp-bot-aria
 git status --short
-git fetch origin
-# Review existing changes first. Do not use git reset --hard.
-git checkout aria-feature-continuation
-git pull --ff-only origin aria-feature-continuation
+```
+
+If `git pull --ff-only origin aria-feature-continuation` reports that a local `package-lock.json` would be overwritten, do not delete/reset/stash it blindly. Preserve a private copy outside the repository first, inspect any other changed files, then move only the reviewed conflicting file outside the checkout and retry fast-forward. Do not use `git reset --hard`.
+
+After the update succeeds, run:
+
+```sh
 npm install
 npm run check
 ```
 
-Only restart the bot from the panel after `npm run check` passes. `setup.sh` installs, tests and starts the bot immediately; use it only if you want that behavior. Preserve `.env` and `data/auth`. Pairing code is only needed if the linked session is actually lost; no QR login.
+Restart from the panel only after the full check passes. `setup.sh` installs, tests and starts the bot immediately; use it only if you explicitly want that behavior. Preserve `.env` and `data/auth`. Pairing code only if the existing linked session is lost; no QR login.
 
 ## `.play` and `.tt` media requirements
 
-Both commands take a public YouTube/TikTok URL. In production, they depend on `yt-dlp` and FFmpeg being installed in the **same server/container environment that runs Aria**. `.play`/`.tt` try to send the MP4 video, then MP3 audio, then synchronized lyrics only when LRCLIB gives an exact track/artist match; otherwise they reply `no lirik`. Source restrictions, unavailable/deleted videos, region/login restrictions, extractor changes, copyright restrictions, server egress and 80 MB/2-minute limits can prevent downloads. The bot does not bypass them. This has only been tested with stub downloaders and mocked metadata/lyrics; live TikTok/YouTube/WhatsApp operation still needs a smoke test on your server after update.
+Both commands take a public YouTube/TikTok URL. In production, they depend on `yt-dlp` and FFmpeg being installed in the same server/container environment as Aria. They try to send MP4 video, MP3 audio, then a synchronized `.lrc` only if LRCLIB returns an exact track/artist match; otherwise they reply `no lirik`. Source restrictions, unavailable/deleted content, region/login restrictions, extractor changes, copyright restrictions, server egress and 80 MB/2-minute limits may prevent downloads. No protections are bypassed. Unit tests use stub downloaders and mocked metadata/lyrics; live YouTube/TikTok/WhatsApp operation still requires a server smoke test.
 
-For a Debian server, install yt-dlp and FFmpeg via the server's package/environment manager, then restart Aria. The optional `scripts/install-termux-media.sh` is for a bot hosted in Termux only; it does not install dependencies on a separate VPS/panel.
+## Anime image, categories and your menu clip
 
-## Menu, feature limits and privacy
+`.menu` always sends an anime-style image: it tries a fresh online image first and falls back to the bundled anime illustration if the endpoint is down (for example HTTP 503). Then it sends a plain-text numbered category list; reply with 1–7. There are no buttons in this menu path.
 
-`.menu` uses a WhatsApp interactive category selector and falls back to numbered text where interactive sends fail. `.menuall` lists only Aria features. Image API failures use a text fallback. Feature availability varies with configured external services. Keep provider keys in the private server `.env`; never commit or send them in chat.
+An owner can configure the clip from a private chat: reply to the chosen video with `.menuvideo`. Reply to a video with `.menusound` to extract and save its audio (FFmpeg required), or reply to an audio message with `.menusound`. After `npm run check`, copy your chosen video to the server privately; do not commit it to GitHub. `.menustatus` reports saved assets and `.menuclear` removes them. Menu clips/audio are kept in `data/menu-assets/` (ignored by Git) and sent after the image and category list. The uploaded example is not automatically installed to your server; use the owner command after pulling the update.
+
+## Privacy and feature limits
+
+Keep provider keys in the private server `.env`; never commit or send them in chat. Feature availability depends on external services and server configuration. `data/menu-assets/` contains user-provided media and stays local to the server checkout.
