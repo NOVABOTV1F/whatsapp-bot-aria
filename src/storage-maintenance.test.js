@@ -1,0 +1,9 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import {pruneMedia} from './storage-maintenance.js';
+test('media cleanup leaves files below threshold untouched',async()=>{const root=await fs.mkdtemp(path.join(os.tmpdir(),'aria-prune-'));try{await fs.writeFile(path.join(root,'safe.bin'),Buffer.alloc(1024));const r=await pruneMedia({roots:[root],threshold:2048,target:512,minAgeMs:0});assert.equal(r.deletedBytes,0);assert.equal(await fs.stat(path.join(root,'safe.bin')).then(s=>s.size),1024);}finally{await fs.rm(root,{recursive:true,force:true});}});
+test('media cleanup removes oldest files only in explicitly supplied media root',async()=>{const root=await fs.mkdtemp(path.join(os.tmpdir(),'aria-prune-'));try{const a=path.join(root,'old.bin'),b=path.join(root,'new.bin');await fs.writeFile(a,Buffer.alloc(8));await fs.writeFile(b,Buffer.alloc(8));await fs.utimes(a,new Date(1000),new Date(1000));await fs.utimes(b,new Date(2000),new Date(2000));const r=await pruneMedia({roots:[root],threshold:15,target:8,minAgeMs:0,now:Date.now()});assert.equal(r.deletedBytes,8);await assert.rejects(fs.stat(a));assert.equal(await fs.stat(b).then(s=>s.size),8);}finally{await fs.rm(root,{recursive:true,force:true});}});
+test('cleanup includes fresh media bytes when deciding threshold but preserves fresh files',async()=>{const root=await fs.mkdtemp(path.join(os.tmpdir(),'aria-prune-'));try{const fresh=path.join(root,'fresh.mp4');await fs.writeFile(fresh,Buffer.alloc(16));const r=await pruneMedia({roots:[root],threshold:8,target:4,minAgeMs:60000,now:Date.now()});assert.equal(r.deletedBytes,0);assert.equal(r.stillAboveTarget,true);assert.equal(await fs.stat(fresh).then(s=>s.size),16);}finally{await fs.rm(root,{recursive:true,force:true});}});
