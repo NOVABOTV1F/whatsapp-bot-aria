@@ -5,6 +5,8 @@ const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
 const sha = (value) => createHash('sha256').update(String(value)).digest();
 const normalize = (value) => String(value || '').trim().toLowerCase();
 const digits = (value) => String(value || '').split('@')[0].split(':')[0].replace(/\D/g, '');
+let transportFactory = (options) => nodemailer.createTransport(options);
+export function setOwnerOtpTransportForTest(factory) { transportFactory = factory || ((options) => nodemailer.createTransport(options)); }
 function ownerEmail() { return normalize(process.env.OWNER_EMAIL); }
 function fixedEqual(a,b) { return timingSafeEqual(sha(a),sha(b)); }
 export async function requestOwnerOtp({number,email,jid}) {
@@ -12,7 +14,7 @@ export async function requestOwnerOtp({number,email,jid}) {
  if(!sender||sender!==digits(process.env.OWNER_NUMBER)) throw Error('Nomor ini bukan owner terdaftar.');
  if(!jid||jid.endsWith('@g.us')||digits(jid)!==sender) throw Error('OTP hanya tersedia di chat pribadi owner.');
  const configured=ownerEmail(), supplied=normalize(email);
- if(!configured||!/^\S+@\S+\.\S+$/.test(configured)) throw Error('OWNER_EMAIL belum dikonfigurasi dengan benar di server.');
+ if(!configured||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(configured)) throw Error('OWNER_EMAIL belum dikonfigurasi dengan benar di server.');
  if(!supplied) throw Error('Format: .otp_owner <email owner>.');
  if(!fixedEqual(supplied,configured)) throw Error('Email tidak cocok dengan OWNER_EMAIL server.');
  const now=Date.now(), wait=cooldown.get(sender)||0;
@@ -23,16 +25,16 @@ export async function requestOwnerOtp({number,email,jid}) {
  const expiry=Math.min(15,Math.max(1,Number.parseInt(process.env.OTP_EXPIRY_MINUTES||'5',10)||5));
  const attempts=Math.min(2,Math.max(1,Number.parseInt(process.env.OTP_MAX_ATTEMPTS||'2',10)||2));
  const code=Array.from({length:len},()=>ALPHABET[randomInt(ALPHABET.length)]).join('');
- const transport=nodemailer.createTransport({service:'gmail',auth:{user:from,pass:password},connectionTimeout:10000,greetingTimeout:10000,socketTimeout:15000});
- try { await transport.sendMail({from:`ARIA_OWNER <${from}>`,to:configured,subject:'Kode verifikasi OWNER ARIA',text:`Kode verifikasi berlaku ${expiry} menit dan hanya sekali pakai.\n\nJangan bagikan kode ini.`}); }
+ const transport=transportFactory({service:'gmail',auth:{user:from,pass:password},connectionTimeout:10000,greetingTimeout:10000,socketTimeout:15000});
+ try { await transport.sendMail({from:`ARIA_OWNER <${from}>`,to:configured,subject:'Kode verifikasi OWNER ARIA',text:`Kode verifikasi OWNER ARIA Anda: ${code}\n\nKode berlaku ${expiry} menit dan hanya dapat digunakan sekali. Jangan bagikan kode ini kepada siapa pun.`}); }
  finally { transport.close(); }
  sessions.set(sender,{hash:sha(code),expiresAt:now+expiry*60000,attempts,verifiedUntil:0,jid}); cooldown.set(sender,now+60000);
- return {message:'OTP dikirim ke email owner yang cocok. Balas dengan .code:XXXXXXXXXX. Kode berlaku 5 menit dan sekali pakai.'};
+ return {message:`OTP berhasil dikirim ke email owner terdaftar. Kode berlaku ${expiry} menit dan sekali pakai. Balas dengan .code:<kode>.`};
 }
 export function verifyOwnerOtp(number,code) {
  const sender=digits(number), session=sessions.get(sender);
  if(!session||digits(session.jid)!==sender||(String(number).includes('@')&&session.jid!==number)) return false;
- if(session.expiresAt<=Date.now()||session.attempts<=0){sessions.delete(sender);return false;}
+ if(session.expiresAt<=Date.now()||session.attempts<=0){session.hash.fill(0);sessions.delete(sender);return false;}
  const candidate=String(code||'').trim().toUpperCase();
  if(!/^[A-Z0-9]{8,32}$/.test(candidate)||!timingSafeEqual(session.hash,sha(candidate))){session.attempts--;if(session.attempts<=0){session.hash.fill(0);sessions.delete(sender);}return false;}
  session.hash.fill(0);session.expiresAt=0;session.verifiedUntil=Date.now()+10*60000;return true;
@@ -42,4 +44,4 @@ export function isOwnerOtpVerified(number){
  if(!session||digits(session.jid)!==sender||(String(number).includes('@')&&session.jid!==number)||!session.verifiedUntil||session.verifiedUntil<=Date.now()){if(session?.verifiedUntil){session.hash.fill(0);sessions.delete(sender);}return false;}
  return true;
 }
-export function resetOwnerOtpForTest(){for(const s of sessions.values())s.hash.fill(0);sessions.clear();cooldown.clear();}
+export function resetOwnerOtpForTest(){for(const s of sessions.values())s.hash.fill(0);sessions.clear();cooldown.clear();transportFactory=(options)=>nodemailer.createTransport(options);}
