@@ -18,4 +18,4 @@ Privately set `GMAIL_USER=raran6610@gmail.com`, `GMAIL_APP_PASSWORD` (Google App
 
 `.menuall` is built from the command handler registry and lists available implemented commands only. The repository does not yet implement the full requested target of 60 user and 45 owner commands, and does not yet provide the requested allowlisted `.env` manager. Do not describe this branch as complete or production-ready for that target. Existing external services depend on provider/network availability. Unit tests do not prove WhatsApp/provider live connectivity.
 
-Latest checked suite before release: test result is recorded in the relevant branch commit's CI/local check, and must be rerun after pulling changes.
+Latest snapshot validation on commit `e59d800ba027c054ac486b5f83e7d4c040e18d29`: `npm run check` PASS, 42 tests / 0 failures. This only verifies automated tests, not external provider or production WhatsApp behavior.

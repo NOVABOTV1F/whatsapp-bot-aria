@@ -11,7 +11,7 @@ import { maskKey } from './private-keys.js';
 import { requestOwnerOtp, verifyOwnerOtp, isOwnerOtpVerified } from './owner-otp.js';
 const configuredPrefix=String(process.env.BOT_PREFIX||'.');const commandPrefixes=[...new Set([configuredPrefix,'.','!'])];
 const byName=new Map(Object.entries(commandGroups).flatMap(([g,cs])=>cs.map(c=>[c.toLowerCase(),g])));
-const directCommands=new Set(['uuid','reverse','base64','ariazikzukirun101','menu','menuall','menuvideo','menusound','menustatus','menuclear','owner','play','tt','sa','tad','saimage','brat','bratpjg','hd','hdv','open','close','ping','search','google','ytscan','ytmusicsearch','ytmch','genefoto','ai','artikan','kamus','nolink','nohina','nosa18+','noubhpgm','otp_owner','code']);
+const directCommands=new Set(['uuid','reverse','base64','ariazikzukirun101','menu','menuall','menuvideo','menusound','menustatus','menuclear','owner','play','tt','sa','tad','saimage','brat','bratpjg','hd','hdv','open','close','ping','search','google','ytscan','ytmusicsearch','ytmch','genefoto','ai','artikan','kamus','nolink','nohina','nosa18+','noubhpgm','otp_owner','code','calc','currency','timezone','password','shortlink','quote','jokes','pantun','truth','dare','riddle','github','npm','wiki']);
 const models={gpt:'🤖 GPT',deepseek:'🧠 DeepSeek',flash:'⚡ Flash',glm:'✨ GLM'};
 const aiWaiting=new Set();
 const defaultMediaDownloaders={video:downloadLocalVideo,audio:downloadLocalMp3};
