@@ -1,10 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import os from 'node:os';
-import path from 'node:path';
-import fs from 'node:fs/promises';
 import { handleMessages } from './handlers.js';
 import { maskKey } from './private-keys.js';
+import { setOwnerOtpTransportForTest, resetOwnerOtpForTest, requestOwnerOtp, verifyOwnerOtp } from './owner-otp.js';
 const makeSock=sent=>({sendMessage:async(...args)=>{sent.push(args);return{key:{id:`m${sent.length}`}}}});
 test('owner command is owner-only and never reveals an unmasked credential',async()=>{
  const previous=process.env.OWNER_NUMBER,previousKey=process.env.DKEY_API_KEY;
@@ -12,7 +10,7 @@ test('owner command is owner-only and never reveals an unmasked credential',asyn
  const sent=[];const sock=makeSock(sent);
  try{
   await handleMessages(sock,[{key:{remoteJid:'628765432100@s.whatsapp.net'},message:{conversation:'.owner'}}]);
-  assert.match(sent.at(-1)[1].text,/DKEY:/);assert.equal(sent.at(-1)[1].text.includes(process.env.DKEY_API_KEY),false);assert.match(sent.at(-1)[1].text,/dkey…alue/);
+  assert.match(sent.at(-1)[1].text,/Verifikasi owner/i);assert.equal(sent.at(-1)[1].text.includes(process.env.DKEY_API_KEY),false);
   await handleMessages(sock,[{key:{remoteJid:'628111111111@s.whatsapp.net'},message:{conversation:'.owner'}}]);
   assert.match(sent.at(-1)[1].text,/ditolak/i);
   assert.equal(maskKey('short'),'belum disetel');
