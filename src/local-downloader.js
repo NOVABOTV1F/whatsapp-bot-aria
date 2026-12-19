@@ -3,7 +3,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-const MAX_MEDIA_BYTES = 300 * 1024 * 1024;
+const MAX_MEDIA_BYTES = 300_000_000;
 const PROCESS_TIMEOUT_MS = 15 * 60 * 1000;
 const root = path.resolve('data/downloads');
 const bundledYtDlp = fileURLToPath(new URL('../vendor/bin/yt-dlp', import.meta.url));
@@ -84,7 +84,7 @@ async function download(rawUrl, audio, platform) {
   const template = path.join(dir, '%(id)s.%(ext)s');
   const args = [
     '--no-playlist', '--no-warnings', '--no-progress', '--no-part', '--no-overwrites',
-    '--max-filesize', '300M', '--socket-timeout', '30', '--retries', '2',
+    '--max-filesize', String(MAX_MEDIA_BYTES), '--socket-timeout', '30', '--retries', '2',
     '--extractor-retries', '2', '--fragment-retries', '2', '--write-info-json',
     '--js-runtimes', 'node', '--remote-components', 'ejs:npm', '-o', template,
   ];
