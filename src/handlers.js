@@ -1,4 +1,5 @@
 import { resolveCommand, registeredCommands } from './commands.js';
+import { createReadStream } from 'node:fs';
 import { sendMenu, sendAllMenu, sendMenuCategory, menuMediaStatus, sendMenuMedia, saveMenuMedia, clearMenuMedia } from './menu.js';
 import { askAI, extractAIProvider, selectAIProvider, selectedAIProvider } from './ai.js';
 import { createBratSticker, createBratVideo, upscaleImage, stickerFromVideo, extractVideoAudio, createSoundSticker, improveVideo } from './media-tools.js';
@@ -7,14 +8,14 @@ import { youtubeSearch, tiktokSearch, googleSearch } from './public-search.js';
 import { sendSearchResults, sendYouTubeBatch } from './search-results.js';
 import { createMusicAnimation, probeAudioMetadata } from './music-video.js';
 import { recognizeMusic } from './music-recognition.js';
-import { downloadLocalVideo, downloadLocalMp3, validSource } from './local-downloader.js';
+import { downloadLocalVideo, downloadLocalMp3, extractDownloadedAudio, validSource } from './local-downloader.js';
 import { generateHordeImage } from './free-image.js';
 import { findSyncedLyrics, transcribeSyncedLyrics } from './media-lyrics.js';
 import { maskKey } from './private-keys.js';
 import { requestOwnerOtp, verifyOwnerOtp, isOwnerOtpVerified } from './owner-otp.js';
 import { OWNER_NUMBER } from './owner-number.js';
 const configuredPrefix=String(process.env.BOT_PREFIX||'.');const commandPrefixes=[...new Set([configuredPrefix,'.','!'])];
-const directCommands=new Set([...registeredCommands.filter(name=>name!=='mp3'),'ariazikzukirun101','menu','menuall','menuvideo','menusound','menustatus','menuclear','play','tt','sa','tad','brat','bratpjg','hd','hdv','google','ytmusicsearch','ytmch','genefoto','nolink','nohina','nosa18+','noubhpgm','otp_owner','code']);
+const directCommands=new Set([...registeredCommands.filter(name=>name!=='mp3'),'ariazikzukirun101','menu','menuall','menuvideo','menusound','menustatus','menuclear','play','tt','ig','fb','sa','tad','brat','bratpjg','hd','hdv','google','ytmusicsearch','ytmch','genefoto','nolink','nohina','nosa18+','noubhpgm','otp_owner','code']);
 const models={gpt:'🤖 GPT',deepseek:'🧠 DeepSeek',flash:'⚡ Flash',glm:'✨ GLM'};
 const aiWaiting=new Set();
 const defaultMediaDownloaders={video:downloadLocalVideo,audio:downloadLocalMp3};
@@ -46,30 +47,41 @@ if(name.startsWith('newkey-')){await sock.sendMessage(jid,{text:'Key hanya dapat
 if(name==='ai'&&!arg){await sock.sendMessage(jid,{text:'Pilih model AI:',buttons:aiRows.map(x=>({buttonId:x.id,buttonText:{displayText:x.title},type:1})),headerType:1},{quoted:msg});continue;}
 if(name==='ai'){const p=extractAIProvider(arg);if(p){selectAIProvider(jid,p);await sock.sendMessage(jid,{text:`${models[p]} dipilih.`},{quoted:msg});continue;}await sock.sendMessage(jid,{text:await askAI(arg,selectedAIProvider(jid))},{quoted:msg});continue;}
 if(name==='genefoto'){try{const image=await generateHordeImage(arg);await sock.sendMessage(jid,{image,caption:'Dibuat oleh AI Aria.'},{quoted:msg});}catch(e){await sock.sendMessage(jid,{text:`Generator foto gagal: ${e.message}`},{quoted:msg});}continue;}
-if(['play','tt'].includes(name)){
+if(['play','tt','ig','fb'].includes(name)){
+ let video=null;
  try{
-  validSource(arg);
-  let video;
-  try{video=await mediaDownloaders.video(arg);if(!video?.buffer)throw new Error('Sumber tidak mengembalikan video.');}
-  catch(e){await sock.sendMessage(jid,{text:`Video gagal diunduh: ${String(e?.message||'coba lagi nanti').slice(0,200)}. Bot hanya mencoba satu file video agar audio dan gambar tetap satu sumber/sinkron.`},{quoted:msg});continue;}
-  let metadata={title:video.title,artist:video.artist,track:video.track};
-  await sock.sendMessage(jid,{video:video.buffer,mimetype:video.mime||'video/mp4',caption:`${metadata.title||'Video'}${metadata.artist?` — ${metadata.artist}`:''}\nAudio tetap tertanam di video agar sinkron.`},{quoted:msg});
-  try{const syncedAudio=await extractMediaAudio(video.buffer);await sock.sendMessage(jid,{audio:syncedAudio,mimetype:'audio/mpeg',caption:`Audio terpisah dari video yang sama: ${metadata.title||'Video'}`},{quoted:msg});}catch(e){await sock.sendMessage(jid,{text:`Video berhasil dikirim. Audio terpisah tidak tersedia: ${String(e?.message||'format audio tidak didukung').slice(0,120)}.`},{quoted:msg});}
-  if(name==='play'&&!metadata.title){try{const response=await fetch(`https://www.youtube.com/oembed?url=${encodeURIComponent(arg)}&format=json`,{signal:AbortSignal.timeout(7000)});if(response.ok){const data=await response.json();metadata={title:data.title,artist:data.author_name};}}catch{}}
-  if(name==='tt'&&!metadata.artist){try{const response=await fetch(`https://www.tiktok.com/oembed?url=${encodeURIComponent(arg)}`,{signal:AbortSignal.timeout(7000)});if(response.ok){const data=await response.json();metadata={title:metadata.title||data.title,artist:data.author_name};}}catch{}}
-  let lyrics=null;try{if(metadata.title)lyrics=await findSyncedLyrics({title:metadata.title,track:metadata.track,artist:metadata.artist});}catch{}
-  if(lyrics){const safeTitle=String(lyrics.title||metadata.title||'Aria').replace(/[\\/:*?"<>|\r\n]/g,' ').trim().slice(0,80)||'Aria';await sock.sendMessage(jid,{document:Buffer.from(lyrics.lyrics),mimetype:'text/plain',fileName:`${safeTitle}.lrc`,caption:`Lirik bertimestamp — ${lyrics.title}${lyrics.artist?` · ${lyrics.artist}`:''}`},{quoted:msg});}
- }catch(e){await sock.sendMessage(jid,{text:`Gagal mengambil video: ${String(e?.message||'terjadi kesalahan').slice(0,200)}`},{quoted:msg});}
+  validSource(arg,name);
+  video=await mediaDownloaders.video(arg,name);
+  if(!video?.buffer&&!video?.path)throw new Error('Sumber tidak mengembalikan video.');
+  const metadata={title:video.track||video.title||'Video',artist:video.artist,track:video.track};
+  const byteSize=Number(video.size||video.buffer?.length||0),largeVideo=byteSize>64*1024*1024;
+  const upload=media=>media?.path?{stream:createReadStream(media.path)}:media.buffer;
+  const videoCaption=`${metadata.title}${metadata.artist?` — ${metadata.artist}`:''}\nAudio asli tetap menyatu di video. Batas unduhan: 300 MB.${largeVideo?' File besar dikirim sebagai dokumen MP4 agar tetap utuh.':''}`;
+  await sock.sendMessage(jid,largeVideo?{document:upload(video),mimetype:'video/mp4',fileName:`${String(metadata.title).replace(/[\\/:*?"<>|\r\n]/g,' ').trim().slice(0,80)||'video'}.mp4`,caption:videoCaption}:{video:upload(video),mimetype:video.mime||'video/mp4',caption:videoCaption},{quoted:msg});
+  let audio=null;
+  try{
+   audio=video.path?await extractDownloadedAudio(video.path):{buffer:await extractMediaAudio(video.buffer),mime:'audio/mpeg'};
+   const audioSize=Number(audio.size||audio.buffer?.length||0),largeAudio=audioSize>16*1024*1024;
+   if(largeAudio)await sock.sendMessage(jid,{document:audio.path?{stream:createReadStream(audio.path)}:audio.buffer,mimetype:'audio/mpeg',fileName:`${String(metadata.title).replace(/[\\/:*?"<>|\r\n]/g,' ').trim().slice(0,80)||'audio'}.mp3`,caption:'Audio MP3 diekstrak dari video yang sama.'},{quoted:msg});
+   else await sock.sendMessage(jid,{audio:audio.path?{stream:createReadStream(audio.path)}:audio.buffer,mimetype:'audio/mpeg',caption:`Audio dari video yang sama: ${metadata.title}`},{quoted:msg});
+  }catch(e){await sock.sendMessage(jid,{text:`Video terkirim, tetapi audio terpisah tidak tersedia: ${String(e?.message||'video tidak memiliki audio').slice(0,120)}.`},{quoted:msg});}
+  let lyrics=null;
+  try{if(metadata.title&&metadata.title!=='Video')lyrics=await findSyncedLyrics({title:metadata.title,track:metadata.track,artist:metadata.artist});}catch{}
+  if(lyrics){const safeTitle=String(lyrics.title||metadata.title||'Aria').replace(/[\\/:*?"<>|\r\n]/g,' ').trim().slice(0,80)||'Aria';await sock.sendMessage(jid,{document:Buffer.from(lyrics.lyrics),mimetype:'text/plain',fileName:`${safeTitle}.lrc`,caption:`Lirik bertimestamp cocok — ${lyrics.title}${lyrics.artist?` · ${lyrics.artist}`:''}`},{quoted:msg});}
+  else await sock.sendMessage(jid,{text:'Lirik sinkron gratis tidak ditemukan untuk metadata video ini. Video dan MP3 tetap terkirim; bot tidak mengarang lirik. Coba .gtmp3 jika ingin membuat visualizer, transkripsi AI berbayar tetap nonaktif secara default.'},{quoted:msg});
+ }catch(e){await sock.sendMessage(jid,{text:`Unduhan gagal: ${String(e?.message||'terjadi kesalahan').slice(0,220)}`},{quoted:msg});}
+ finally{await video?.cleanup?.();}
  continue;
 }
 if(name==='gtmp3'){
+ let sourceDownload=null;
  try{
   let audio=null,title='',artist='',sourceMetadata={},titleIsUser=false;
-  if(arg&&/https:\/\//i.test(arg)){const sourceUrl=arg.match(/https:\/\/[^\s<>]+/i)?.[0]?.replace(/[),.;]+$/,'');if(!sourceUrl)throw new Error('URL tidak terbaca. Kirim .gtmp3 <URL TikTok/YouTube>.');const downloaded=await mediaDownloaders.audio(validSource(sourceUrl));audio=downloaded?.buffer;sourceMetadata=downloaded||{};title=downloaded?.track||downloaded?.title||'';artist=downloaded?.artist||'';}
+  if(arg&&/https:\/\//i.test(arg)){const sourceUrl=arg.match(/https:\/\/[^\s<>]+/i)?.[0]?.replace(/[),.;]+$/,'');if(!sourceUrl)throw new Error('URL tidak terbaca. Kirim .gtmp3 <URL TikTok/YouTube>.');const downloaded=await mediaDownloaders.audio(validSource(sourceUrl));sourceDownload=downloaded;audio=downloaded?.buffer;sourceMetadata=downloaded||{};title=downloaded?.track||downloaded?.title||'';artist=downloaded?.artist||'';}
   else if(arg){const parts=arg.split(/\s+[—–-]\s+/);title=parts[0].trim();artist=parts.slice(1).join(' - ').trim();titleIsUser=Boolean(title);}
   if(!audio){audio=await getMediaBuffer(msg,'audio');const audioNode=mediaNode(msg,'audio');if(audioNode){title=title||audioNode.node.title||audioNode.node.fileName||'';artist=artist||audioNode.node.artist||'';}}
   if(!audio){const video=await getMediaBuffer(msg,'video');if(video){sourceMetadata=probeAudioMetadata(video);audio=await extractVideoAudio(video);}}
-  if(!audio)throw new Error('Balas/kirim file audio atau video dengan .gtmp3, atau gunakan .gtmp3 https://vt.tiktok.com/… / URL YouTube. Judul dan artis otomatis jika metadata sumber tersedia.');
+  if(!audio)throw new Error('Balas/kirim file audio atau video dengan .gtmp3, atau gunakan .gtmp3 <URL publik dari situs media yang didukung>. Judul dan artis otomatis jika metadata sumber tersedia.');
   const tags=probeAudioMetadata(audio),tagTitle=tags.title||sourceMetadata.track||sourceMetadata.title,tagArtist=tags.artist||sourceMetadata.artist;const filename=String(title||'').replace(/^.*[\\/]/,'').replace(/\.(mp3|m4a|aac|wav|ogg|opus|flac|mp4|webm)$/i,'');
   const meaningful=value=>{const x=String(value||'').trim();return x.length>1&&!/^https?:\/\//i.test(x)&&!/^(unknown|audio|voice message|n\/a|na|original sound|original audio|suara asli|sound asli|musik asli)$/i.test(x);};
   title=titleIsUser&&meaningful(title)?filename:meaningful(tagTitle)?tagTitle:meaningful(title)?filename:'';artist=artist||tagArtist||'';
@@ -83,6 +95,7 @@ if(name==='gtmp3'){
   await sock.sendMessage(jid,{video:result.buffer,mimetype:'video/mp4',caption},{quoted:msg});
   if(lyrics?.lyrics)try{await sock.sendMessage(jid,{document:Buffer.from(lyrics.lyrics),mimetype:'text/plain',fileName:`${String(lyrics.title||title).replace(/[\\/:*?"<>|\r\n]/g,' ').trim().slice(0,80)||'Lirik'}.lrc`,caption:lyrics.source==='transcription'?'Lirik hasil transkripsi otomatis, timestamp perkiraan. Cek ulang ejaan.':`Lirik sinkron — ${lyrics.title}${lyrics.artist?` · ${lyrics.artist}`:''}`},{quoted:msg});}catch{}
  }catch(e){await sock.sendMessage(jid,{text:`Video musik gagal dibuat: ${String(e?.message||'coba lagi').slice(0,300)}`},{quoted:msg});}
+ finally{await sourceDownload?.cleanup?.();}
  continue;
 }
 if(name==='sa'){let video;try{video=await getMediaBuffer(msg,'video',25*1024*1024);}catch(e){await sock.sendMessage(jid,{text:e.message},{quoted:msg});continue;}if(!video){await sock.sendMessage(jid,{text:'Balas video 1–30 detik (maks. 25 MB) dengan .sa.'},{quoted:msg});continue;}try{const sound=await createSoundSticker(video);await sock.sendMessage(jid,{sticker:sound.sticker});await sock.sendMessage(jid,{audio:sound.audio,mimetype:'audio/mpeg',ptt:true});}catch(e){await sock.sendMessage(jid,{text:`Gagal membuat sticker/audio: ${e.message}`},{quoted:msg});}continue;}

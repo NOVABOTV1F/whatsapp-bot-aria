@@ -43,3 +43,30 @@ test('play reports no lirik when no synchronized match exists', async () => {
   assert.ok(sent.some(x=>x[1].video)); assert.equal(sent.some(x=>x[1].document),false);
  } finally { globalThis.fetch=old; setMediaDownloadersForTest(); }
 });
+
+test('ig and fb downloader aliases target their named public platforms and send large MP4 as a document', async () => {
+ const sent=[],platforms=[],oldFetch=globalThis.fetch,restoreExtractor=setMediaAudioExtractorForTest(async()=>Buffer.from('same-media-audio'));
+ setMediaDownloadersForTest({video:async(_url,platform)=>{platforms.push(platform);return{buffer:Buffer.from('mp4'),size:65*1024*1024,mime:'video/mp4',title:`${platform} clip`,artist:'Uploader'};}});
+ globalThis.fetch=async()=>new Response('[]',{status:200});
+ try{
+  const sock=sockFor(sent);
+  await send(sock,'.ig https://www.instagram.com/reel/123/');
+  await send(sock,'.fb https://www.facebook.com/watch?v=456');
+  assert.deepEqual(platforms,['ig','fb']);
+  assert.equal(sent.filter(([,content])=>content.document&&content.mimetype==='video/mp4').length,2);
+  assert.ok(sent.some(([,content])=>content.audio?.toString()==='same-media-audio'));
+  assert.ok(sent.some(([,content])=>/Lirik sinkron gratis tidak ditemukan/.test(content.text||'')));
+ }finally{globalThis.fetch=oldFetch;restoreExtractor();setMediaDownloadersForTest();}
+});
+
+test('play remains the general yt-dlp alias and .tt refuses non-TikTok sources before downloading',async()=>{
+ const sent=[],platforms=[],oldFetch=globalThis.fetch;
+ setMediaDownloadersForTest({video:async(_url,platform)=>{platforms.push(platform);return{buffer:Buffer.from('mp4'),mime:'video/mp4',title:'clip'};}});
+ const restoreExtractor=setMediaAudioExtractorForTest(async()=>Buffer.from('audio'));
+ globalThis.fetch=async()=>new Response('[]',{status:200});
+ try{
+  const sock=sockFor(sent);await send(sock,'.play https://vimeo.com/123');assert.deepEqual(platforms,['play']);
+  await send(sock,'.tt https://www.instagram.com/reel/123/');assert.deepEqual(platforms,['play']);
+  assert.ok(sent.some(([,content])=>/Perintah ini menerima tautan TikTok/.test(content.text||'')));
+ }finally{globalThis.fetch=oldFetch;restoreExtractor();setMediaDownloadersForTest();}
+});
