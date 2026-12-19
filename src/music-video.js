@@ -10,17 +10,17 @@ const MAX_OUTPUT = 45 * 1024 * 1024;
 const MAX_SECONDS = 180;
 const esc = value => String(value || '').replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&apos;' }[c]));
 
-function run(file, args, timeout = 240000) {
+function run(file, args, timeout = 480000) {
   return new Promise((resolve, reject) => {
     const child = spawn(file, args, { stdio: ['ignore', 'ignore', 'pipe'] });
     let stderr = '';
-    const timer = setTimeout(() => child.kill('SIGTERM'), timeout);
+    const timer = setTimeout(() => { child.kill('SIGTERM'); }, timeout);
     child.stderr.on('data', chunk => { if (stderr.length < 12000) stderr += chunk.toString(); });
     child.once('error', error => { clearTimeout(timer); reject(error); });
-    child.once('close', code => {
+    child.once('close', (code, signal) => {
       clearTimeout(timer);
       if (code === 0) resolve();
-      else reject(new Error(stderr.trim().slice(-500) || `Proses media berhenti (${code}).`));
+      else { const detail = stderr.trim().slice(-700); reject(new Error(detail || (code === null ? `Pemrosesan media dihentikan (${signal || 'sinyal sistem'}). Kurangi durasi atau ukuran file.` : `FFmpeg berhenti dengan kode ${code} tanpa rincian. Coba audio lebih kecil/pendek; cek ruang disk dan memori server.`))); }
     });
   });
 }
@@ -53,8 +53,8 @@ export async function createMusicAnimation(audioBuffer, { title = 'Musikmu', art
     await sharp(backgroundSvg(title, artist)).png().toFile(background);
     await run(process.env.FFMPEG_PATH || 'ffmpeg', [
       '-hide_banner','-loglevel','error','-y','-loop','1','-framerate','24','-i',background,'-i',source,
-      '-filter_complex','[1:a]showspectrum=s=512x360:mode=combined:slide=scroll:color=rainbow:scale=log:fscale=log:fps=24,format=rgba[spec];[0:v][spec]overlay=(W-w)/2:350,format=yuv420p[v]',
-      '-map','[v]','-map','1:a:0','-shortest','-r','24','-c:v','libx264','-preset','veryfast','-crf','25','-c:a','aac','-b:a','128k','-movflags','+faststart','-t',audioDuration.toFixed(3),output
+      '-filter_complex','[1:a]showspectrum=s=384x240:mode=combined:slide=scroll:color=rainbow:scale=log:fscale=log:fps=15,format=rgba[spec];[0:v][spec]overlay=(W-w)/2:390,format=yuv420p[v]',
+      '-map','[v]','-map','1:a:0','-shortest','-r','15','-c:v','libx264','-preset','ultrafast','-crf','27','-threads','2','-c:a','aac','-b:a','128k','-movflags','+faststart','-t',audioDuration.toFixed(3),output
     ], 240000);
     const stat = await fs.stat(output);
     if (!stat.size || stat.size > MAX_OUTPUT) throw new Error('Video hasil melebihi batas WhatsApp 45 MB. Coba kirim lagu yang lebih pendek.');

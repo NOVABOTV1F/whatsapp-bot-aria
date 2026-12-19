@@ -57,19 +57,30 @@ async function requestJson(modelList,messages){
   const candidates=[...new Set((modelList||[]).filter(isFreeStoryModel))].slice(0,2);
   if(!candidates.length)throw new Error('Belum ada model gratis yang dapat digunakan.');
   let lastError='';
+  const storyTool={type:'function',function:{name:'return_story',description:'Kembalikan naskah cerita lengkap sesuai skema JSON ARIA.',parameters:{type:'object',additionalProperties:false,properties:{title:{type:'string'},characterGuide:{type:'string'},scenes:{type:'array',minItems:5,maxItems:8,items:{type:'object',additionalProperties:false,properties:{caption:{type:'string'},narration:{type:'string'},visual:{type:'string'},motion:{type:'string'}},required:['caption','narration','visual','motion']}}},required:['title','characterGuide','scenes']}}};
+  const call=async(payload)=>fetch(`${API}/chat/completions`,{method:'POST',headers:{'Authorization':`Bearer ${key}`,'Content-Type':'application/json','HTTP-Referer':process.env.OPENROUTER_SITE_URL||'https://localhost','X-Title':'ARIA WhatsApp Story Video'},body:JSON.stringify(payload),signal:AbortSignal.timeout(150000)});
   for(const [index,model] of candidates.entries()){
     const payload={model,messages,temperature:0.7,max_tokens:4200};
     let response;
-    try{response=await fetch(`${API}/chat/completions`,{method:'POST',headers:{'Authorization':`Bearer ${key}`,'Content-Type':'application/json','HTTP-Referer':process.env.OPENROUTER_SITE_URL||'https://localhost','X-Title':'ARIA WhatsApp Story Video'},body:JSON.stringify(payload),signal:AbortSignal.timeout(150000)});}catch(e){throw new Error(e?.name==='TimeoutError'?'AI gratis timeout. Coba ulangi nanti.':'Jaringan OpenRouter tidak dapat dijangkau.');}
+    try{response=await call(payload);}catch(e){throw new Error(e?.name==='TimeoutError'?'AI gratis timeout. Coba ulangi nanti.':'Jaringan OpenRouter tidak dapat dijangkau.');}
     if(!response.ok){
-      const errorBody=await response.json().catch(()=>null);
-      const raw=String(errorBody?.error?.message||errorBody?.message||'');
-      const detail=safeString(raw,160).replace(/(?:sk-or-v1-|sk-)[A-Za-z0-9_-]{8,}/gi,'[redacted]').replace(/Bearer\s+\S+/gi,'Bearer [redacted]');
-      lastError=response.status===429?'Kuota model gratis sedang habis; tunggu lalu coba lagi.':`OpenRouter HTTP ${response.status}${detail?`: ${detail}`:'.'}`;
-      if(index<candidates.length-1&&[400,404,429,502,503].includes(response.status))continue;
-      throw new Error(lastError);
+      let errorBody=await response.json().catch(()=>null),raw=String(errorBody?.error?.message||errorBody?.message||'');
+      if(response.status===400&&/tool.?call model.*requires.*non-empty.*tools|requires a non-empty ['\"]tools/i.test(raw)){
+        try{response=await call({...payload,tools:[storyTool],tool_choice:{type:'function',function:{name:'return_story'}}});}catch(e){throw new Error(e?.name==='TimeoutError'?'AI gratis timeout saat memakai format naskah.':'Jaringan OpenRouter tidak dapat dijangkau.');}
+        if(!response.ok){errorBody=await response.json().catch(()=>null);raw=String(errorBody?.error?.message||errorBody?.message||raw);}
+        else errorBody=null;
+      }
+      if(!response.ok){
+        const detail=safeString(raw,160).replace(/(?:sk-or-v1-|sk-)[A-Za-z0-9_-]{8,}/gi,'[redacted]').replace(/Bearer\s+\S+/gi,'Bearer [redacted]');
+        lastError=response.status===429?'Kuota model gratis sedang habis; tunggu lalu coba lagi.':`OpenRouter HTTP ${response.status}${detail?`: ${detail}`:'.'}`;
+        if(index<candidates.length-1&&[400,404,429,502,503].includes(response.status))continue;
+        throw new Error(lastError);
+      }
     }
-    const data=await response.json().catch(()=>null),served=String(data?.model||''),text=data?.choices?.[0]?.message?.content,finish=String(data?.choices?.[0]?.finish_reason||'stop');
+    const data=await response.json().catch(()=>null),served=String(data?.model||''),choice=data?.choices?.[0]||{},message=choice.message||{},toolCall=Array.isArray(message.tool_calls)?message.tool_calls.find(x=>x?.function?.name==='return_story'):null;
+    let text=message.content;
+    if((typeof text!=='string'||!text.trim())&&toolCall?.function?.arguments)text=toolCall.function.arguments;
+    const finish=String(choice.finish_reason||'stop');
     if(!isFreeStoryModel(served))throw new Error('Model yang membalas tidak bisa diverifikasi gratis; hasil ditolak.');
     if(typeof text!=='string'||!text.trim())throw new Error('AI gratis belum mengembalikan naskah.');
     return{content:text,finish,model:served};

@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { parseTikTokSearch, youtubeSearch } from './public-search.js';
-import { sendSearchResults } from './search-results.js';
+import { sendSearchResults, sendYouTubeBatch } from './search-results.js';
+import sharp from 'sharp';
 
 test('TikTok public search parser extracts up to 20 video links and cover images', () => {
   const items = Array.from({ length: 20 }, (_, i) => ({ itemStruct: { id: String(1000 + i), desc: `Lagu ${i + 1}`, author: { nickname: 'Musisi', uniqueId: 'musisi' }, video: { cover: { url_list: [`https://p16-sign.tiktokcdn.com/cover${i}.jpeg`] } } } }));
@@ -39,3 +40,5 @@ test('search result sender attaches photos for trusted YouTube thumbnails and om
   assert.equal(sent[1].image, undefined);
   assert.match(sent[1].text, /tiktok.com/);
 });
+
+test('ytmch batches all result thumbnails and links into exactly one WhatsApp message',async()=>{const sent=[],thumb=await sharp({create:{width:480,height:270,channels:3,background:'#35658a'}}).jpeg().toBuffer();const rows=Array.from({length:20},(_,i)=>({id:`video${String(i).padStart(7,'0')}`,title:`Video lagu favorit nomor ${i+1}`,url:`https://www.youtube.com/watch?v=video${String(i).padStart(7,'0')}`,thumbnail:`https://i.ytimg.com/vi/video${String(i).padStart(7,'0')}/hqdefault.jpg`}));const fetcher=async url=>{assert.match(url,/^https:\/\/i\.ytimg\.com\//);return new Response(thumb,{status:200,headers:{'content-type':'image/jpeg'}});};const sock={sendMessage:async(_jid,content)=>{sent.push(content);}};const count=await sendYouTubeBatch(sock,'user@s.whatsapp.net',rows,{fetcher});assert.equal(count,20);assert.equal(sent.length,1);assert.ok(sent[0].image);assert.match(sent[0].caption,/20 hasil/);assert.match(sent[0].caption,/https:\/\/youtu\.be\//);assert.ok(sent[0].caption.length<=1000);});

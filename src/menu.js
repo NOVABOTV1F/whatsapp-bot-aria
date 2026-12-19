@@ -37,7 +37,7 @@ export async function sendMenu(sock,jid,sender='teman'){const who=typeof sender=
 *MEDIA & PENCARIAN*
 <.play> <URL YouTube> · <.tt> <URL TikTok> · <.gtmp3> <balas audio/video>
 <.ytscan> <kata> · <.ytmsearch> <kata> · <.ttsearch> / <.ttsch> <kata>
-<.ytmch> <kata> · <.search> <kata>
+<.ytmch> <kata> (gabung 1 pesan) · <.search> <kata>
 <.hd> (balas foto) · <.hdv> (balas video)
 
 *UTILITY*
