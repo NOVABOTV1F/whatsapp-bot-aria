@@ -12,7 +12,7 @@ Node.js ES Modules bot using Baileys. Requires Node.js 22+ and FFmpeg for video-
 
 ## Video cerita langsung lewat WhatsApp
 
-Gunakan `.buatkan <ide cerita>` atau `.buatvideo <ide cerita>` di chat bot. ARIA meminta naskah 6 adegan berbahasa Indonesia ke OpenRouter, lalu membuat ilustrasi animasi 2D unik untuk tiap adegan memakai AI Horde gratis (tanpa API key) dan menggabungkannya lewat FFmpeg menjadi MP4 vertikal sekitar 2 menit. Ada prompt konsistensi tokoh, caption tertanam, gerak kamera Ken Burns 24 fps, dan transisi crossfade. `.txt2vid` juga menjadi alias.
+Gunakan `.buatkan <ide cerita>` atau `.buatvideo <ide cerita>` di chat bot. ARIA meminta naskah 6 adegan berbahasa Indonesia ke OpenRouter, lalu membuat ilustrasi animasi 2D unik untuk tiap adegan memakai AI Horde gratis (tanpa API key) dan menggabungkannya lewat FFmpeg menjadi MP4 vertikal sekitar 2 menit. Ada prompt konsistensi tokoh, caption tertanam, gerak kamera Ken Burns 24 fps, dan transisi crossfade. Renderer memilih encoder yang tersedia, mencoba ulang gerak kamera yang kompatibel bila filter FFmpeg terbatas, dan menggabungkan adegan secara aman jika crossfade tidak didukung; pesan kegagalan menampilkan detail FFmpeg yang sudah disanitasi. `.txt2vid` juga menjadi alias.
 
 Untuk biaya aman, fitur ini memakai **hanya** model OpenRouter yang ID-nya berakhiran `:free` dan harga prompt/kompletion di katalog sama dengan nol. Tidak ada fallback ke model berbayar. Secret `OPENROUTER_API_KEY` harus diisi privat di server `.env`; token/key jangan pernah dikirim ke chat. Kuota model gratis dan ketersediaan jaringan tetap bisa membatasi pembuatan. Jika balasan naskah terpotong, potongan disimpan privat di `data/story-videos/` dan perintah yang sama dapat melanjutkan.
 
