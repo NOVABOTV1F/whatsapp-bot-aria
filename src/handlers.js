@@ -5,7 +5,7 @@ import { createBratSticker, createBratVideo, upscaleImage, stickerFromVideo, ext
 import { downloadContentFromMessage, generateWAMessageFromContent, prepareWAMessageMedia } from '@whiskeysockets/baileys';
 import { youtubeSearch, tiktokSearch, googleSearch } from './public-search.js';
 import { sendSearchResults, sendYouTubeBatch } from './search-results.js';
-import { createMusicAnimation } from './music-video.js';
+import { createMusicAnimation, probeAudioMetadata } from './music-video.js';
 import { downloadLocalVideo, downloadLocalMp3, validSource } from './local-downloader.js';
 import { generateHordeImage } from './free-image.js';
 import { findSyncedLyrics } from './media-lyrics.js';
@@ -59,15 +59,22 @@ if(['play','tt'].includes(name)){
 }
 if(name==='gtmp3'){
  try{
-  let audio=null,title=arg,artist='';
-  if(arg&&/^https:\/\//i.test(arg)){const downloaded=await mediaDownloaders.audio(validSource(arg));audio=downloaded?.buffer;title=downloaded?.title||title;artist=downloaded?.artist||'';}
+  let audio=null,title='',artist='',sourceMetadata={};
+  if(arg&&/^https:\/\//i.test(arg)){const downloaded=await mediaDownloaders.audio(validSource(arg));audio=downloaded?.buffer;title=downloaded?.title||'';artist=downloaded?.artist||'';}
+  else if(arg){const parts=arg.split(/\s+[—–-]\s+/);title=parts[0].trim();artist=parts.slice(1).join(' - ').trim();}
   if(!audio){audio=await getMediaBuffer(msg,'audio');const audioNode=mediaNode(msg,'audio');if(audioNode){title=title||audioNode.node.title||audioNode.node.fileName||'';artist=artist||audioNode.node.artist||'';}}
-  if(!audio){const video=await getMediaBuffer(msg,'video');if(video)audio=await extractVideoAudio(video);}
+  if(!audio){const video=await getMediaBuffer(msg,'video');if(video){sourceMetadata=probeAudioMetadata(video);audio=await extractVideoAudio(video);}}
   if(!audio)throw new Error('Balas file audio/video dengan .gtmp3, atau gunakan .gtmp3 <URL lagu YouTube/TikTok>.');
-  await sock.sendMessage(jid,{text:'🎵 Sedang membuat visual musik yang bergerak mengikuti audio. Tunggu sebentar.'},{quoted:msg});
-  const result=await musicVideoBuilder(audio,{title:title||'Musikmu',artist});
-  await sock.sendMessage(jid,{video:result.buffer,mimetype:'video/mp4',caption:`🎶 ${result.title}\nVisualizer animasi mengikuti audio asli; suara tetap tertanam dan sinkron.`},{quoted:msg});
- }catch(e){await sock.sendMessage(jid,{text:`Video musik gagal dibuat: ${String(e?.message||'coba lagi').slice(0,220)}`},{quoted:msg});}
+  const tags=probeAudioMetadata(audio),tagTitle=tags.title||sourceMetadata.title,tagArtist=tags.artist||sourceMetadata.artist;const filename=String(title||'').replace(/^.*[\\/]/,'').replace(/\.(mp3|m4a|aac|wav|ogg|opus|flac|mp4|webm)$/i,'');
+  const meaningful=value=>{const x=String(value||'').trim();return x.length>1&&!/^https?:\/\//i.test(x)&&!/^(unknown|audio|voice message|n\/a|na)$/i.test(x);};
+  title=meaningful(title)?filename:tagTitle||'';artist=artist||tagArtist||'';if(!meaningful(title))title='Musikmu';
+  await sock.sendMessage(jid,{text:'🎵 Sedang membuat animasi bunga yang berganti dan bergerak mengikuti musik. Mencari lirik sinkron bila judul lagu tersedia…'},{quoted:msg});
+  let lyrics=null;try{if(meaningful(title)&&title!=='Musikmu'){lyrics=await findSyncedLyrics({title,track:title,artist});if(!lyrics&&artist)lyrics=await findSyncedLyrics({title,track:title});}}catch{}
+  const result=await musicVideoBuilder(audio,{title,artist,lyrics:lyrics?.lyrics||'',onProgress:text=>sock.sendMessage(jid,{text:`⏳ ${text}`},{quoted:msg}).catch(()=>{})});
+  const hasLyrics=Boolean(lyrics?.lyrics||result.hasLyrics),caption=`🎶 ${result.title||title}\nAnimasi bunga berganti dan bergerak mengikuti musik asli.${hasLyrics?' Lirik bertimestamp tampil sinkron di video.':' Lirik otomatis belum ditemukan untuk judul/artis ini.'}`;
+  await sock.sendMessage(jid,{video:result.buffer,mimetype:'video/mp4',caption},{quoted:msg});
+  if(lyrics?.lyrics)try{await sock.sendMessage(jid,{document:Buffer.from(lyrics.lyrics),mimetype:'text/plain',fileName:`${String(lyrics.title||title).replace(/[\\/:*?"<>|\r\n]/g,' ').trim().slice(0,80)||'Lirik'}.lrc`,caption:`Lirik sinkron — ${lyrics.title}${lyrics.artist?` · ${lyrics.artist}`:''}`},{quoted:msg});}catch{}
+ }catch(e){await sock.sendMessage(jid,{text:`Video musik gagal dibuat: ${String(e?.message||'coba lagi').slice(0,300)}`},{quoted:msg});}
  continue;
 }
 if(name==='sa'){let video;try{video=await getMediaBuffer(msg,'video',25*1024*1024);}catch(e){await sock.sendMessage(jid,{text:e.message},{quoted:msg});continue;}if(!video){await sock.sendMessage(jid,{text:'Balas video 1–30 detik (maks. 25 MB) dengan .sa.'},{quoted:msg});continue;}try{const sound=await createSoundSticker(video);await sock.sendMessage(jid,{sticker:sound.sticker});await sock.sendMessage(jid,{audio:sound.audio,mimetype:'audio/mpeg',ptt:true});}catch(e){await sock.sendMessage(jid,{text:`Gagal membuat sticker/audio: ${e.message}`},{quoted:msg});}continue;}

@@ -4,7 +4,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { createMusicAnimation } from './music-video.js';
+import { createMusicAnimation, parseSyncedLyrics, probeAudioMetadata, flowerVariantAt } from './music-video.js';
 
 function makeWav(seconds=3) {
   const rate=8000, samples=rate*seconds, data=Buffer.alloc(samples*2), header=Buffer.alloc(44+data.length);
@@ -12,15 +12,21 @@ function makeWav(seconds=3) {
   header.write('RIFF',0);header.writeUInt32LE(36+data.length,4);header.write('WAVEfmt ',8);header.writeUInt32LE(16,16);header.writeUInt16LE(1,20);header.writeUInt16LE(1,22);header.writeUInt32LE(rate,24);header.writeUInt32LE(rate*2,28);header.writeUInt16LE(2,32);header.writeUInt16LE(16,34);header.write('data',36);header.writeUInt32LE(data.length,40);data.copy(header,44);return header;
 }
 
-test('music visualizer renders an MP4 with the original audio track muxed and duration aligned',async()=>{
+test('music visualizer renders animated flowers, displays timestamped lyrics and keeps original audio in sync',async()=>{
   const dir=await fs.mkdtemp(path.join(os.tmpdir(),'aria-music-test-'));
   try{
-    const result=await createMusicAnimation(makeWav(),{title:'Lagu Uji',artist:'ARIA',tempRoot:dir});
-    assert.ok(result.buffer.length>1000);assert.equal(result.buffer.subarray(4,8).toString(),'ftyp');
+    const lrc=`[00:00.00]Bunga mekar di malam\n[00:01.50]Nada bergerak bersama`;const result=await createMusicAnimation(makeWav(),{title:'Lagu Uji',artist:'ARIA',lyrics:lrc,tempRoot:dir});
+    assert.ok(result.buffer.length>1000);assert.equal(result.buffer.subarray(4,8).toString(),'ftyp');assert.equal(result.hasLyrics,true);assert.equal(result.lyrics,lrc);assert.equal(result.fps,15);assert.equal(result.flowerAnimation,true);
     const file=path.join(dir,'result.mp4');await fs.writeFile(file,result.buffer);
-    const probe=spawnSync(process.env.FFPROBE_PATH||'ffprobe',['-v','error','-show_entries','format=duration','-show_entries','stream=codec_type','-of','json',file],{encoding:'utf8'});
-    assert.equal(probe.status,0);const data=JSON.parse(probe.stdout);assert.ok(data.streams.some(x=>x.codec_type==='audio'));assert.ok(data.streams.some(x=>x.codec_type==='video'));assert.ok(Math.abs(Number(data.format.duration)-3)<0.25);
+    const probe=spawnSync(process.env.FFPROBE_PATH||'ffprobe',['-v','error','-show_entries','format=duration:stream=codec_type,width,height','-of','json',file],{encoding:'utf8'});
+    assert.equal(probe.status,0);const data=JSON.parse(probe.stdout);assert.ok(data.streams.some(x=>x.codec_type==='audio'));const video=data.streams.find(x=>x.codec_type==='video');assert.ok(video);assert.equal(video.width,1024);assert.equal(video.height,576);assert.ok(Math.abs(Number(data.format.duration)-3)<0.25);
   }finally{await fs.rm(dir,{recursive:true,force:true});}
 });
 
 test('music visualizer refuses non-audio input',async()=>{await assert.rejects(()=>createMusicAnimation(Buffer.from('not audio')),/tidak valid|tidak ditemukan/i);});
+
+test('LRC parser keeps timestamp order, repeated timestamps and ignores metadata-only rows',()=>{const rows=parseSyncedLyrics('[ar:Artist]\n[offset:-500]\n[00:01.20][00:03.40]First line\n[00:02.00]Second line',5);assert.deepEqual(rows,[{time:1.2,text:'First line'},{time:2,text:'Second line'},{time:3.4,text:'First line'}]);});
+
+test('audio metadata probe safely returns an empty result for untagged WAV',()=>{const result=probeAudioMetadata(makeWav());assert.equal(result.title,'');assert.equal(result.artist,'');});
+
+test('flower visualizer cycles through different flower species over the music timeline',()=>{assert.equal(flowerVariantAt(0),'COSMOS');assert.equal(flowerVariantAt(8),'TULIP');assert.equal(flowerVariantAt(16),'ROSE');assert.equal(flowerVariantAt(24),'SUNFLOWER');assert.notEqual(flowerVariantAt(0),flowerVariantAt(8));});
