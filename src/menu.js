@@ -32,6 +32,7 @@ export async function sendMenu(sock,jid,sender='teman'){const who=typeof sender=
 <.brat> <teks> · <.bratpjg> kata1|kata2
 <.ai gpt> — pilih model GPT
 <.ai> <pertanyaan> — tanya AI
+<.buatkan> <ide cerita> — video cerita AI ±2 menit
 
 *MEDIA & PENCARIAN*
 <.play> <URL YouTube> · <.tt> <URL TikTok>
@@ -44,4 +45,4 @@ export async function sendMenu(sock,jid,sender='teman'){const who=typeof sender=
 *LAINNYA*
 <.genefoto> <prompt> · <.artikan> <teks>
 <.kamus> <kata> · <.infocuaca> <kota>`;let image;try{image=(await freshAnimeImage()).buffer;}catch(e){console.warn('fresh anime image unavailable; using bundled illustration',e?.message);image=await fallbackAnimeImage();}await sock.sendMessage(jid,{image,caption});await sendMenuMedia(sock,jid);}
-export async function sendAllMenu(sock,jid){const categories={"AI":['ai','ask','gpt','deepseek','flash','glm'],"UTILITY":['calc','math','uuid','reverse','base64','currency','timezone','password','shortlink','translate','artikan','kamus','infocuaca','search','ytscan','github','npm','wiki'],"FUN":['jokes','quote','pantun','truth','dare','riddle','dadu','koin','suit','wordle','wouldyourrather','truthordare','reaction'],"GROUP & GAME":['groupid','groupinfo','open','close','linkgc','tebakkata','asahotak','caklontong','siapakahaku','tebakibukota','tebakbendera','susunkata','tebakbom','nyerah','tictactoe','ulartangga'],"MEDIA":['play','tt','sa','tad','brat','bratpjg','hd','hdv','genefoto','mp3']};const available=new Set(implementedUserCommands);const sections=Object.entries(categories).map(([title,names])=>`*${title}*\n${names.filter(n=>available.has(n)).map(n=>`${prefix}${n}`).join(' · ')}`).join('\n\n');await sock.sendMessage(jid,{text:`📋 COMMAND AKTIF ARIA\n${sections}`});}
+export async function sendAllMenu(sock,jid){const categories={"AI":['ai','ask','gpt','deepseek','flash','glm','buatkan','buatvideo'],"UTILITY":['calc','math','uuid','reverse','base64','currency','timezone','password','shortlink','translate','artikan','kamus','infocuaca','search','ytscan','github','npm','wiki'],"FUN":['jokes','quote','pantun','truth','dare','riddle','dadu','koin','suit','wordle','wouldyourrather','truthordare','reaction'],"GROUP & GAME":['groupid','groupinfo','open','close','linkgc','tebakkata','asahotak','caklontong','siapakahaku','tebakibukota','tebakbendera','susunkata','tebakbom','nyerah','tictactoe','ulartangga'],"MEDIA":['play','tt','sa','tad','brat','bratpjg','hd','hdv','genefoto','mp3']};const available=new Set(implementedUserCommands);const sections=Object.entries(categories).map(([title,names])=>`*${title}*\n${names.filter(n=>available.has(n)).map(n=>`${prefix}${n}`).join(' · ')}`).join('\n\n');await sock.sendMessage(jid,{text:`📋 COMMAND AKTIF ARIA\n${sections}`});}
