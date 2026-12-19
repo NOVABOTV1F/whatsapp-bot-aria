@@ -1,37 +1,40 @@
 # Aria WhatsApp Bot
 
-Node.js ES Modules bot using Baileys. Requires Node.js 22+ and FFmpeg for video-related functions. Prefixes are `.` and `!`.
+Bot WhatsApp berbasis Node.js 22+, Baileys, dan ES modules. Prefix `.`, `!`. Perintah yang ditampilkan `.menuall` berasal dari handler yang terdaftar, bukan daftar 200+ placeholder. Tes otomatis menguji kode lokal; itu tidak membuktikan WhatsApp, server, atau API publik sedang bisa diakses.
 
-## Setup on Ubuntu / Debian VPS
+## Instalasi server
 
-1. Install Node.js 22+, npm, FFmpeg, and git using your host's supported package source.
-2. In the repository directory run `npm install` and `npm run check`.
-3. Copy `.env.example` to `.env`; fill only the configuration needed on your server. Restrict file permissions (`chmod 600 .env`). Never paste `.env`, app passwords, API keys, or session files into chat or commit them.
-4. Configure the WhatsApp pairing method privately on the host. Keep `data/auth` backed up and private.
-5. Start with `npm start` only after `npm run check` passes. Use the hosting panel's controlled restart; do not run duplicate bot sessions.
+1. Pasang Node.js 22+, FFmpeg **beserta ffprobe**, sertifikat TLS sistem (`ca-certificates`), dan Git. Node.js 22 juga dipakai yt-dlp untuk tantangan JavaScript YouTube.
+2. Jalankan `npm install`. Skrip `postinstall` mengambil binary yt-dlp terbaru yang cocok dengan sistem dari rilis resmi GitHub dan memeriksa SHA-256 sebelum memasang ke `vendor/bin/`. Bila unduhan otomatis tidak tersedia, instal yt-dlp di server atau set `YT_DLP_PATH` secara privat.
+3. Jalankan `npm run check`. Salin `.env.example` ke `.env`, isi hanya kunci yang benar-benar digunakan, lindungi dengan `chmod 600 .env`, lalu jalankan bot lewat proses/panel yang sudah dipakai. Jangan kirim `.env`, API key, app password, atau `data/auth` ke chat/repo. Aria tidak mengubah atau me-restart proses server.
+4. Fitur pemrosesan video/audio membutuhkan `ffmpeg` dan `ffprobe`. Jika tidak ada di `PATH`, atur `FFMPEG_PATH` dan `FFPROBE_PATH` di konfigurasi privat server.
 
-## Video cerita langsung lewat WhatsApp
+### Android/Termux
 
-Gunakan `.buatkan <ide cerita>` atau `.buatvideo <ide cerita>` di chat bot. ARIA meminta naskah 6 adegan berbahasa Indonesia ke OpenRouter, lalu membuat ilustrasi animasi 2D unik untuk tiap adegan memakai AI Horde gratis (tanpa API key) dan menggabungkannya lewat FFmpeg menjadi MP4 vertikal sekitar 2 menit. Gaya komik kartun 2D, pose tiap adegan berubah, narasi tampil sebagai subtitle, gerak kamera Ken Burns 24 fps dan transisi crossfade. Jika model gratis tidak mengembalikan naskah, bot lanjut dengan cerita lokal agar render tetap berjalan, sambil tetap memakai ilustrasi AI. Renderer memilih encoder yang tersedia, mencoba ulang gerak kamera yang kompatibel bila filter FFmpeg terbatas, dan menggabungkan adegan secara aman jika crossfade tidak didukung; pesan kegagalan menampilkan detail FFmpeg yang sudah disanitasi. `.txt2vid` juga menjadi alias.
+Skrip rilis Linux biasa tidak cocok dengan Android/bionic. Jalankan `bash scripts/install-termux-media.sh` untuk memasang Python, FFmpeg, dan yt-dlp melalui Termux. Lalu cek `command -v yt-dlp`, `ffmpeg -version`, `ffprobe -version`.
 
-Untuk biaya aman, fitur ini memakai **hanya** model OpenRouter yang ID-nya berakhiran `:free` dan harga prompt/kompletion di katalog sama dengan nol. Tidak ada fallback ke model berbayar. Secret `OPENROUTER_API_KEY` harus diisi privat di server `.env`; token/key jangan pernah dikirim ke chat. Kuota model gratis dan ketersediaan jaringan tetap bisa membatasi pembuatan. Jika balasan naskah terpotong, potongan disimpan privat di `data/story-videos/` dan perintah yang sama dapat melanjutkan.
+## Unduhan `.play` dan `.tt`
 
-FFmpeg wajib. AI Horde gratis membuat 6 gambar adegan, paling banyak 2 permintaan bersamaan; ketersediaan pekerja/jaringan bisa membuatnya menunggu atau gagal. Jika ilustrasi gagal, bot menolak mengirim versi stick-figure sederhana. Gaya visual opsional dapat diatur lewat `STORY_VIDEO_ART_STYLE`. Jika `espeak-ng` atau `espeak` tersedia dengan suara Indonesia, hasil menyertakan narasi; jika tidak, caption tetap tampil tanpa narasi. Musik latar opsional melalui `STORY_VIDEO_MUSIC=/path/ke/musik.mp3`. Hasil adalah rangkaian ilustrasi AI 2D dengan gerak kamera dan transisi, bukan text-to-video penuh atau animasi 3D. Batas video 40 MB; satu render global pada satu waktu dan jeda 10 menit per chat setelah berhasil.
+`.play <URL YouTube>` dan `.tt <URL TikTok>` menerima tautan HTTPS publik YouTube/TikTok. Bot mengunduh satu video sampai 80 MB, mengirim MP4 beserta audio MP3 dari sumber yang sama, lalu mengirim `.lrc` hanya bila katalog lirik menemukan kecocokan bertimestamp. yt-dlp memakai retry, FFmpeg, dukungan runtime JavaScript Node + `yt-dlp-ejs` untuk ekstraksi YouTube modern, dan tidak memakai cookie/sesi pribadi. `.play`/`.tt` bukan pencarian kata kunci; pakai `.ytmsearch`/`.ttsch` untuk mencari tautan terlebih dahulu.
 
-## Musik video, unduhan, dan pencarian
+Tidak ada pengunduh anonim yang dapat menjamin setiap URL selalu tersedia. Video privat, login/umur/region-gated, URL tidak valid, HTTP 403/429 TikTok, sertifikat TLS server yang bermasalah, atau perubahan platform tetap dapat membuat unduhan gagal. Bot menampilkan sebab yang lebih spesifik dan tidak mematikan verifikasi TLS atau meminta cookie akun. Kalau `yt-dlp` tak ada, `npm install` memasangnya otomatis pada Linux glibc/musl x64/arm64, macOS, dan Windows x64/arm64; platform lain perlu instalasi sistem.
 
-Balas audio/video dengan `.gtmp3`, gunakan `.gtmp3 <URL YouTube/TikTok>`, atau isi judul/artis dengan `.gtmp3 <judul> - <artis>`. Video dibuat landscape 16:9: bunga ilustrasi berganti, kelopak berdenyut mengikuti level musik, dan lirik bertimestamp dicari otomatis dari LRCLIB bila judul/artis cocok; audio asli tetap tertanam sinkron. Jika lirik tak ditemukan, video bunga tetap dibuat dan bot menjelaskannya, bukan mengarang lirik. Tanpa layanan video/AI berbayar. Batas input 80 MB dan 180 detik. Ini video musik bunga, terpisah dari animasi cerita `.buatvideo`.
+## Musik video `.gtmp3`
 
-`.play <URL YouTube>` dan `.tt <URL TikTok>` mengirim video dengan soundtrack tertanam **dan** file audio MP3 terpisah yang diekstrak dari video yang sama, supaya kedua file tetap sinkron tanpa menghilangkan audio terpisah. Lirik bertimestamp dikirim sebagai `.lrc` hanya jika cocok tersedia. `.ytscan <kata>` menargetkan 15 hasil; `.ytmsearch <kata>` menargetkan sampai 20. Keduanya menyertakan thumbnail dan tautan. `.ytmch <kata>` menggabungkan hasil pencarian, thumbnail, dan semua tautan ke dalam satu pesan WhatsApp. `.ttsearch <kata>` dan alias `.ttsch <kata>` menargetkan sampai 20 hasil TikTok dengan thumbnail/link; jumlah aktual bergantung pada hasil yang dibuka untuk umum. TikTok dapat menolak atau membatasi akses (HTTP 403/429), jadi bot tidak memakai cookie atau sesi akun untuk mengakalinya.
+Balas audio/video dengan `.gtmp3`, gunakan `.gtmp3 <URL YouTube/TikTok>`, atau `.gtmp3 <judul> - <artis>`. Hasil berupa video 16:9 dengan spesies bunga yang berganti dan bergerak/pulse terhadap amplitudo musik, judul/artis, dan watermark `by ARIA`. LRCLIB dipakai hanya saat judul/artis cocok. Bila tersedia `DKEY_API_KEY` atau `OPENROUTER_API_KEY`, bot dapat mencoba transkripsi bertimestamp; hasil transkripsi diberi label supaya ejaannya diperiksa. Kalau sumber lirik atau API transkripsi tidak tersedia, video musik tetap dapat dibuat tanpa lirik, tidak membuat lirik palsu. Input 80 MB, durasi dibatasi oleh proses renderer.
 
-Pencarian mengirim setiap hasil sebagai pesan dengan thumbnail terpisah. Jika sumber tidak mengembalikan thumbnail publik, hasil tersebut dikirim sebagai teks dengan tautan.
+## Video cerita `.buatkan` / `.buatvideo`
 
-## Gmail OTP OWNER
+Kedua perintah membuat video vertikal 6 adegan. Naskah dicoba melalui DKEY, lalu OpenRouter sesuai konfigurasi/model yang diizinkan; jika keduanya gagal, cerita lokal yang relevan dipakai. Ilustrasi dicoba melalui AI Horde, dengan fallback renderer kartun 3D lokal agar file tetap terbuat. Ini bukan text-to-video generatif penuh: hasil fallback berupa scene kartun prosedural dengan gerak kamera dan subtitle. FFmpeg wajib. API, jaringan, memori dan waktu render server dapat memengaruhi hasil serta durasi.
 
-Privately set `GMAIL_USER=raran6610@gmail.com`, `GMAIL_APP_PASSWORD` (Google App Password; the owner creates this in Google Account after enabling 2-Step Verification), `OWNER_EMAIL`, `OWNER_NUMBER`, `OWNER_NAME=ARIA_OWNER`, `OTP_LENGTH=10`, `OTP_MAX_ATTEMPTS=2`, and `OTP_EXPIRY_MINUTES=5`. Keep the App Password only in server `.env`; never send it to WhatsApp or include it in logs/menu. In a private chat from the registered owner number, request `.otp_owner <OWNER_EMAIL>`, then enter `.code:<code>` received by email. OTP session expires after 10 minutes after successful verification. This workflow has automated tests with mocked SMTP; real Gmail SMTP still requires configuration and live verification.
+## Menu dan daftar fitur
 
-## Scope and truthful status
+`.menu` mencoba gambar anime otomatis; SVG lokal hanya dipakai bila layanan gambar gagal. Menu juga menampilkan daftar kategori interaktif dan fallback teks. `.menuall` menampilkan perintah terdaftar yang benar-benar ditangani bot; beberapa fitur memerlukan API key atau hak admin WhatsApp. Kunci AI/transkripsi perlu diisi hanya jika fitur terkait dipakai. Tak ada janji bahwa setiap situs/API publik selalu online.
 
-`.menuall` is built from the command handler registry and lists available implemented commands only. The repository does not yet implement the full requested target of 60 user and 45 owner commands, and does not yet provide the requested allowlisted `.env` manager. Do not describe this branch as complete or production-ready for that target. Existing external services depend on provider/network availability. Unit tests do not prove WhatsApp/provider live connectivity.
+## Owner dan keamanan
 
-Automated tests verify local behavior only, not live WhatsApp, OpenRouter, TikTok/YouTube search or downloader connectivity.
+Nomor owner yang diotorisasi: `6285194654911`. Verifikasi OTP email membutuhkan `GMAIL_USER`, `GMAIL_APP_PASSWORD` (Google App Password), `OWNER_EMAIL` dan SMTP yang valid; password hanya pada `.env` privat. Jangan bagikan token, log sensitif, sesi WhatsApp, atau file auth. Aksi admin grup juga membutuhkan bot dan pengirim berstatus admin.
+
+## Pemeriksaan
+
+`npm run check` menjalankan pemeriksaan sintaks dan tes otomatis lokal. Tes downloader memakai binary tiruan agar tidak mengunduh dari YouTube/TikTok; tes video menghasilkan MP4 dari input fixture. Tes itu tidak membuktikan live download, akun/API, server `.env`, atau pengiriman WhatsApp. Verifikasi live harus dijalankan di host bot dengan URL publik dan hanya setelah pemilik menyetujui perubahan/restart.

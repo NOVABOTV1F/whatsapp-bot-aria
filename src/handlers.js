@@ -8,9 +8,10 @@ import { sendSearchResults, sendYouTubeBatch } from './search-results.js';
 import { createMusicAnimation, probeAudioMetadata } from './music-video.js';
 import { downloadLocalVideo, downloadLocalMp3, validSource } from './local-downloader.js';
 import { generateHordeImage } from './free-image.js';
-import { findSyncedLyrics } from './media-lyrics.js';
+import { findSyncedLyrics, transcribeSyncedLyrics } from './media-lyrics.js';
 import { maskKey } from './private-keys.js';
 import { requestOwnerOtp, verifyOwnerOtp, isOwnerOtpVerified } from './owner-otp.js';
+import { OWNER_NUMBER } from './owner-number.js';
 const configuredPrefix=String(process.env.BOT_PREFIX||'.');const commandPrefixes=[...new Set([configuredPrefix,'.','!'])];
 const directCommands=new Set([...registeredCommands.filter(name=>name!=='mp3'),'ariazikzukirun101','menu','menuall','menuvideo','menusound','menustatus','menuclear','play','tt','sa','tad','brat','bratpjg','hd','hdv','google','ytmusicsearch','ytmch','genefoto','nolink','nohina','nosa18+','noubhpgm','otp_owner','code']);
 const models={gpt:'🤖 GPT',deepseek:'🧠 DeepSeek',flash:'⚡ Flash',glm:'✨ GLM'};
@@ -22,7 +23,7 @@ let musicVideoBuilder=createMusicAnimation;
 export function setMusicVideoBuilderForTest(builder){const previous=musicVideoBuilder;musicVideoBuilder=builder||createMusicAnimation;return()=>{musicVideoBuilder=previous;};}
 export function setMediaDownloadersForTest(overrides={}){mediaDownloaders={...defaultMediaDownloaders,...overrides};}
 export function setMediaAudioExtractorForTest(extractor){const previous=extractMediaAudio;extractMediaAudio=extractor||extractVideoAudio;return()=>{extractMediaAudio=previous;};}
-function isOwnerMessage(msg){const owners=new Set((process.env.OWNER_NUMBER||'').split(',').map(x=>x.replace(/\D/g,'')).filter(Boolean));const raw=String(msg.key.remoteJid||'').endsWith('@g.us')?[msg.key.participant,msg.key.participantAlt]:[msg.key.remoteJid,msg.key.participant,msg.key.participantAlt];const ids=raw.map(x=>String(x||'').split('@')[0].split(':')[0].replace(/\D/g,'')).filter(Boolean);return ids.some(id=>owners.has(id));}
+function isOwnerMessage(msg){const raw=String(msg.key.remoteJid||'').endsWith('@g.us')?[msg.key.participant,msg.key.participantAlt]:[msg.key.remoteJid,msg.key.participant,msg.key.participantAlt];const ids=raw.map(x=>String(x||'').split('@')[0].split(':')[0].replace(/\D/g,'')).filter(Boolean);return ids.includes(OWNER_NUMBER);}
 async function checkAdmin(sock,jid,sender){const meta=await sock.groupMetadata(jid),variants=x=>{const s=String(x||'');return [s,s.split(':')[0],s.replace(/@lid$/,'@s.whatsapp.net')].filter(Boolean);},find=ids=>{const wanted=new Set(ids.flatMap(variants));return meta.participants.find(p=>[p.id,p.jid,p.phoneNumber,p.lid].some(v=>variants(v).some(x=>wanted.has(x))));},actor=find([sender]),me=find([sock.user?.id,sock.user?.lid]);return{meta,admin:Boolean(actor?.admin||actor?.isAdmin||actor?.isSuperAdmin),botAdmin:Boolean(me?.admin||me?.isAdmin||me?.isSuperAdmin)};}
 async function groupModeration(sock,jid,msg,name,arg){if(!jid.endsWith('@g.us'))return sock.sendMessage(jid,{text:'Perintah hanya untuk grup.'},{quoted:msg});const sender=msg.key.participant||msg.key.participantAlt||'';try{const {admin,botAdmin}=await checkAdmin(sock,jid,sender);if(!admin)return sock.sendMessage(jid,{text:'Hanya admin grup yang dapat mengubah moderasi.'},{quoted:msg});if(name==='nolink'&&!botAdmin)return sock.sendMessage(jid,{text:'Bot harus menjadi admin untuk menghapus tautan.'},{quoted:msg});if(name==='noubhpgm'||name==='nosa18+')return sock.sendMessage(jid,{text:`${name} belum didukung secara aman; tidak ada pesan yang dihapus otomatis.`},{quoted:msg});const flags=moderation.get(jid)||{};flags[name]=arg.toLowerCase()!=='off';moderation.set(jid,flags);return sock.sendMessage(jid,{text:`${name} ${flags[name]?'aktif':'nonaktif'} untuk proses ini.`},{quoted:msg});}catch{return sock.sendMessage(jid,{text:'Tidak dapat memeriksa admin grup.'},{quoted:msg});}}
 const aiRows=Object.entries(models).map(([id,title])=>({id:`ai:${id}`,title,description:`Pilih provider .${id}`}));const moderation=new Map(),recentMedia=new Map();const MEDIA_CACHE_MS=10*60*1000;
@@ -71,10 +72,11 @@ if(name==='gtmp3'){
   title=meaningful(title)?filename:tagTitle||'';artist=artist||tagArtist||'';if(!meaningful(title))title='Musikmu';
   await sock.sendMessage(jid,{text:'🎵 Sedang membuat animasi bunga yang berganti dan bergerak mengikuti musik. Mencari lirik sinkron bila judul lagu tersedia…'},{quoted:msg});
   let lyrics=null;try{if(meaningful(title)&&title!=='Musikmu'){lyrics=await findSyncedLyrics({title,track:title,artist});if(!lyrics&&artist)lyrics=await findSyncedLyrics({title,track:title});}}catch{}
+  if(!lyrics&&process.env.DKEY_API_KEY||!lyrics&&process.env.OPENROUTER_API_KEY){try{await sock.sendMessage(jid,{text:'📝 Lirik cocok belum tersedia; mencoba transkripsi bertimestamp dari audio…'},{quoted:msg});lyrics=await transcribeSyncedLyrics(await extractVideoAudio(audio));}catch{}}
   const result=await musicVideoBuilder(audio,{title,artist,lyrics:lyrics?.lyrics||'',onProgress:text=>sock.sendMessage(jid,{text:`⏳ ${text}`},{quoted:msg}).catch(()=>{})});
-  const hasLyrics=Boolean(lyrics?.lyrics||result.hasLyrics),caption=`🎶 ${result.title||title}\nAnimasi bunga berganti dan bergerak mengikuti musik asli.${hasLyrics?' Lirik bertimestamp tampil sinkron di video.':' Lirik otomatis belum ditemukan untuk judul/artis ini.'}`;
+  const hasLyrics=Boolean(lyrics?.lyrics||result.hasLyrics),lyricLabel=lyrics?.source==='transcription'?' Lirik hasil transkripsi AI ditampilkan dengan timestamp (ejaan perlu dicek).':hasLyrics?' Lirik bertimestamp yang cocok tampil sinkron di video.':' Lirik tidak tersedia dari katalog/transkripsi; bot tidak mengarang lirik.';const caption=`🎶 ${result.title||title}\nAnimasi bunga berganti dan bergerak mengikuti musik asli.${lyricLabel}`;
   await sock.sendMessage(jid,{video:result.buffer,mimetype:'video/mp4',caption},{quoted:msg});
-  if(lyrics?.lyrics)try{await sock.sendMessage(jid,{document:Buffer.from(lyrics.lyrics),mimetype:'text/plain',fileName:`${String(lyrics.title||title).replace(/[\\/:*?"<>|\r\n]/g,' ').trim().slice(0,80)||'Lirik'}.lrc`,caption:`Lirik sinkron — ${lyrics.title}${lyrics.artist?` · ${lyrics.artist}`:''}`},{quoted:msg});}catch{}
+  if(lyrics?.lyrics)try{await sock.sendMessage(jid,{document:Buffer.from(lyrics.lyrics),mimetype:'text/plain',fileName:`${String(lyrics.title||title).replace(/[\\/:*?"<>|\r\n]/g,' ').trim().slice(0,80)||'Lirik'}.lrc`,caption:lyrics.source==='transcription'?'Lirik hasil transkripsi otomatis, timestamp perkiraan. Cek ulang ejaan.':`Lirik sinkron — ${lyrics.title}${lyrics.artist?` · ${lyrics.artist}`:''}`},{quoted:msg});}catch{}
  }catch(e){await sock.sendMessage(jid,{text:`Video musik gagal dibuat: ${String(e?.message||'coba lagi').slice(0,300)}`},{quoted:msg});}
  continue;
 }

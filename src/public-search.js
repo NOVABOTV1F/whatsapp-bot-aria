@@ -48,9 +48,24 @@ export async function tiktokSearch(query,limit=20){
  const q=String(query||'').trim();if(!q)throw new Error('Kata kunci kosong.');
  const bounded=Math.max(15,Math.min(20,Number(limit)||20));
  const url=`https://www.tiktok.com/search?q=${encodeURIComponent(q)}`;
- const res=await fetch(url,{headers:{'user-agent':'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/131 Safari/537.36','accept-language':'id-ID,id;q=0.9,en;q=0.8'},signal:AbortSignal.timeout(timeout)});
- if(!res.ok)throw new Error(res.status===403||res.status===429?'TikTok membatasi pencarian saat ini (403/429). Coba lagi nanti.':`TikTok HTTP ${res.status}`);
- const rows=parseTikTokSearch(await res.text(),bounded);
- if(!rows.length)throw new Error('TikTok tidak memberikan hasil publik yang bisa dibaca saat ini.');
- return rows.slice(0,bounded);
+ let primaryError='';
+ try{
+  const res=await fetch(url,{headers:{'user-agent':'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/131 Safari/537.36','accept-language':'id-ID,id;q=0.9,en;q=0.8'},signal:AbortSignal.timeout(timeout)});
+  if(!res.ok)primaryError=res.status===403||res.status===429?'TikTok membatasi pencarian saat ini (403/429).':`TikTok HTTP ${res.status}`;
+  else {const rows=parseTikTokSearch(await res.text(),bounded);if(rows.length)return rows.slice(0,bounded);primaryError='TikTok tidak memberikan hasil yang bisa dibaca.';}
+ }catch(error){primaryError=String(error?.message||'TikTok tidak dapat dijangkau.');}
+ // Public Google index fallback supplies real TikTok URLs, not invented results.
+ try{
+  const googleUrl=`https://www.google.com/search?q=${encodeURIComponent(`site:tiktok.com/@*/video ${q}`)}&num=30`;
+  const fallback=await fetch(googleUrl,{headers:{'user-agent':'Mozilla/5.0 (compatible; AriaBot/1.0)','accept-language':'id-ID,id;q=0.9,en;q=0.8'},signal:AbortSignal.timeout(timeout)});
+  if(fallback.ok){const html=await fallback.text(),found=[],seen=new Set();
+   for(const match of html.matchAll(/<a[^>]+href=["']([^"']+)["'][^>]*>[\s\S]*?<h3[^>]*>([\s\S]*?)<\/h3>[\s\S]*?<\/a>/gi)){
+    let href=match[1].replace(/&amp;/g,'&');try{if(href.startsWith('/url?'))href=new URL(href,'https://www.google.com').searchParams.get('q')||'';const u=new URL(href);if(!/(^|\.)tiktok\.com$/i.test(u.hostname)||!/^\/@[^/]+\/video\/\d+/.test(u.pathname)||seen.has(u.href))continue;seen.add(u.href);const title=match[2].replace(/<[^>]*>/g,' ').replace(/&amp;/g,'&').replace(/&#39;|&apos;/g,"'").replace(/&quot;/g,'"').replace(/\s+/g,' ').trim();if(title)found.push({id:u.pathname.split('/').at(-1),title,channel:u.pathname.split('/')[1]?.slice(1)||'',url:u.href,thumbnail:''});}catch{}
+    if(found.length>=bounded)break;
+   }
+   if(found.length)return found.slice(0,bounded);
+  }
+ }catch{}
+ if(/403|429/.test(primaryError))throw new Error('TikTok dan indeks publik sama-sama membatasi pencarian saat ini (403/429). Coba lagi nanti.');
+ throw new Error(`Pencarian TikTok gagal: ${primaryError||'tidak ada hasil publik yang dapat dibaca.'}`);
 }

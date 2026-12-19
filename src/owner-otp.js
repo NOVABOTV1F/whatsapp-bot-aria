@@ -1,5 +1,6 @@
 import { createHash, randomInt, timingSafeEqual } from 'node:crypto';
 import nodemailer from 'nodemailer';
+import { OWNER_NUMBER } from './owner-number.js';
 const sessions = new Map(), cooldown = new Map();
 const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
 const sha = (value) => createHash('sha256').update(String(value)).digest();
@@ -11,7 +12,7 @@ function ownerEmail() { return normalize(process.env.OWNER_EMAIL); }
 function fixedEqual(a,b) { return timingSafeEqual(sha(a),sha(b)); }
 export async function requestOwnerOtp({number,email,jid}) {
  const sender=digits(number);
- if(!sender||sender!==digits(process.env.OWNER_NUMBER)) throw Error('Nomor ini bukan owner terdaftar.');
+ if(!sender||sender!==OWNER_NUMBER) throw Error('Nomor ini bukan owner terdaftar.');
  if(!jid||jid.endsWith('@g.us')||digits(jid)!==sender) throw Error('OTP hanya tersedia di chat pribadi owner.');
  const configured=ownerEmail(), supplied=normalize(email);
  if(!configured||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(configured)) throw Error('OWNER_EMAIL belum dikonfigurasi dengan benar di server.');
