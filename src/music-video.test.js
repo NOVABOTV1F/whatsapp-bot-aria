@@ -4,6 +4,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
+import sharp from 'sharp';
 import { createMusicAnimation, parseSyncedLyrics, probeAudioMetadata, flowerVariantAt } from './music-video.js';
 
 function makeWav(seconds=3) {
@@ -30,3 +31,5 @@ test('LRC parser keeps timestamp order, repeated timestamps and ignores metadata
 test('audio metadata probe safely returns an empty result for untagged WAV',()=>{const result=probeAudioMetadata(makeWav());assert.equal(result.title,'');assert.equal(result.artist,'');});
 
 test('flower visualizer cycles through different flower species over the music timeline',()=>{assert.equal(flowerVariantAt(0),'COSMOS');assert.equal(flowerVariantAt(8),'TULIP');assert.equal(flowerVariantAt(16),'ROSE');assert.equal(flowerVariantAt(24),'SUNFLOWER');assert.notEqual(flowerVariantAt(0),flowerVariantAt(8));});
+
+test('all six photorealistic flower sprites are present with transparent black-keyed edges',async()=>{for(const name of ['cosmos','tulip','rose','sunflower','lotus','jasmine']){const file=new URL(`../assets/gtmp3-flowers/${name}.png`,import.meta.url),image=sharp(await fs.readFile(file)),meta=await image.metadata();assert.equal(meta.width,512,name);assert.equal(meta.height,512,name);assert.equal(meta.channels,4,name);const stats=await image.stats();assert.ok(stats.channels[3].min===0&&stats.channels[3].max===255,name);}});

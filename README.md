@@ -1,40 +1,45 @@
 # Aria WhatsApp Bot
 
-Bot WhatsApp berbasis Node.js 22+, Baileys, dan ES modules. Prefix `.`, `!`. Perintah yang ditampilkan `.menuall` berasal dari handler yang terdaftar, bukan daftar 200+ placeholder. Tes otomatis menguji kode lokal; itu tidak membuktikan WhatsApp, server, atau API publik sedang bisa diakses.
+Bot WhatsApp Node.js 22+ dan Baileys, prefix `.` / `!`. `.menuall` hanya menampilkan command yang terdaftar sungguhan; bot tidak lagi mengiklankan katalog 200+ fitur yang tidak ada. Tes lokal menguji kode, bukan koneksi WhatsApp atau layanan API live.
 
-## Instalasi server
+## Instalasi dan update
 
-1. Pasang Node.js 22+, FFmpeg **beserta ffprobe**, sertifikat TLS sistem (`ca-certificates`), dan Git. Node.js 22 juga dipakai yt-dlp untuk tantangan JavaScript YouTube.
-2. Jalankan `npm install`. Skrip `postinstall` mengambil binary yt-dlp terbaru yang cocok dengan sistem dari rilis resmi GitHub dan memeriksa SHA-256 sebelum memasang ke `vendor/bin/`. Bila unduhan otomatis tidak tersedia, instal yt-dlp di server atau set `YT_DLP_PATH` secara privat.
-3. Jalankan `npm run check`. Salin `.env.example` ke `.env`, isi hanya kunci yang benar-benar digunakan, lindungi dengan `chmod 600 .env`, lalu jalankan bot lewat proses/panel yang sudah dipakai. Jangan kirim `.env`, API key, app password, atau `data/auth` ke chat/repo. Aria tidak mengubah atau me-restart proses server.
-4. Fitur pemrosesan video/audio membutuhkan `ffmpeg` dan `ffprobe`. Jika tidak ada di `PATH`, atur `FFMPEG_PATH` dan `FFPROBE_PATH` di konfigurasi privat server.
+- Siapkan Node.js 22+, FFmpeg + ffprobe, CA certificates (`ca-certificates`), dan Git.
+- Jalankan `npm install`, lalu `npm run check`. `postinstall` memasang atau memperbarui `yt-dlp` resmi setelah checksum SHA-256 diverifikasi pada Linux/macOS/Windows yang didukung. Atur `YT_DLP_PATH` hanya bila memakai binary sistem/lokasi khusus.
+- Di Termux: `bash scripts/install-termux-media.sh` memasang Python, FFmpeg, CA certificates dan `yt-dlp[default]`. Skrip tersebut tidak menyentuh `.env` atau data sesi.
+- Untuk memperbarui yt-dlp manual: `npm run update:ytdlp`.
+- Salin `.env.example` menjadi `.env` sekali saja, isi key secara privat, lalu `chmod 600 .env`. Jangan commit, kirim, atau tempel isi `.env` ke chat.
 
-### Android/Termux
+## Command media
 
-Skrip rilis Linux biasa tidak cocok dengan Android/bionic. Jalankan `bash scripts/install-termux-media.sh` untuk memasang Python, FFmpeg, dan yt-dlp melalui Termux. Lalu cek `command -v yt-dlp`, `ffmpeg -version`, `ffprobe -version`.
+### `.play` dan `.tt`
 
-## Unduhan `.play` dan `.tt`
+Menerima URL publik YouTube/TikTok, mengirim video beserta audio dari file yang sama, lalu mencoba mengirim track audionya terpisah. Downloader memakai yt-dlp, Node.js runtime + `yt-dlp-ejs`, FFmpeg dan batas 80 MB. Video privat, login/umur/region-gated, TikTok 403/429, IP dibatasi sumber, dan TLS server yang rusak tetap dapat gagal. Pesan error menyebut tindakan yang bisa dicoba. Bot tidak memakai cookie/sesi akun dan tidak menonaktifkan verifikasi TLS.
 
-`.play <URL YouTube>` dan `.tt <URL TikTok>` menerima tautan HTTPS publik YouTube/TikTok. Bot mengunduh satu video sampai 80 MB, mengirim MP4 beserta audio MP3 dari sumber yang sama, lalu mengirim `.lrc` hanya bila katalog lirik menemukan kecocokan bertimestamp. yt-dlp memakai retry, FFmpeg, dukungan runtime JavaScript Node + `yt-dlp-ejs` untuk ekstraksi YouTube modern, dan tidak memakai cookie/sesi pribadi. `.play`/`.tt` bukan pencarian kata kunci; pakai `.ytmsearch`/`.ttsch` untuk mencari tautan terlebih dahulu.
+### `.gtmp3`
 
-Tidak ada pengunduh anonim yang dapat menjamin setiap URL selalu tersedia. Video privat, login/umur/region-gated, URL tidak valid, HTTP 403/429 TikTok, sertifikat TLS server yang bermasalah, atau perubahan platform tetap dapat membuat unduhan gagal. Bot menampilkan sebab yang lebih spesifik dan tidak mematikan verifikasi TLS atau meminta cookie akun. Kalau `yt-dlp` tak ada, `npm install` memasangnya otomatis pada Linux glibc/musl x64/arm64, macOS, dan Windows x64/arm64; platform lain perlu instalasi sistem.
+Balas audio/video, gunakan `.gtmp3 <URL lagu>` atau `.gtmp3 <judul> - <artis>`. Hasil video 16:9 memakai enam artwork bunga makro (cosmos, tulip, mawar, sunflower, lotus, jasmine) yang berganti silang, bergerak/pulse mengikuti amplitudo musik, memiliki refleksi, judul/artis, progress musik dan watermark `by ARIA`.
 
-## Musik video `.gtmp3`
+Lirik katalog LRCLIB hanya dipakai bila judul dan artis cocok persis. Jika tidak ada, bot meminta transkripsi speech-to-text dengan timestamp dari key DKEY atau OpenRouter; baris memakai timestamp segmen yang disediakan model dan perlu pengecekan ejaan, terutama lagu berbahasa daerah. Model default OpenRouter `openai/whisper-large-v3`, DKEY `whisper-1`. Bila provider tidak mengembalikan timestamp/lirik, bot tidak mengarangnya dan video tetap berisi animasi musik tanpa lirik palsu.
 
-Balas audio/video dengan `.gtmp3`, gunakan `.gtmp3 <URL YouTube/TikTok>`, atau `.gtmp3 <judul> - <artis>`. Hasil berupa video 16:9 dengan spesies bunga yang berganti dan bergerak/pulse terhadap amplitudo musik, judul/artis, dan watermark `by ARIA`. LRCLIB dipakai hanya saat judul/artis cocok. Bila tersedia `DKEY_API_KEY` atau `OPENROUTER_API_KEY`, bot dapat mencoba transkripsi bertimestamp; hasil transkripsi diberi label supaya ejaannya diperiksa. Kalau sumber lirik atau API transkripsi tidak tersedia, video musik tetap dapat dibuat tanpa lirik, tidak membuat lirik palsu. Input 80 MB, durasi dibatasi oleh proses renderer.
+### `.buatvideo` / `.buatkan`
 
-## Video cerita `.buatkan` / `.buatvideo`
+Dengan `OPENROUTER_API_KEY`, `.buatvideo <ide>` memakai OpenRouter Video Generation, model default `google/veo-3.1-lite`, 10 klip vertikal 9:16 720p × 8 detik dengan karakter/aksi 3D, subtitle, dan crossfade. Hasil akhir sekitar 76 detik. DKEY dipakai untuk naskah bila tersedia; key OpenRouter diperlukan untuk klip video AI. Karena tiap render memakai API berbayar, native video hanya dijalankan dari chat pribadi owner; permintaan dari chat lain memakai fallback tanpa menagih job video.
 
-Kedua perintah membuat video vertikal 6 adegan. Naskah dicoba melalui DKEY, lalu OpenRouter sesuai konfigurasi/model yang diizinkan; jika keduanya gagal, cerita lokal yang relevan dipakai. Ilustrasi dicoba melalui AI Horde, dengan fallback renderer kartun 3D lokal agar file tetap terbuat. Ini bukan text-to-video generatif penuh: hasil fallback berupa scene kartun prosedural dengan gerak kamera dan subtitle. FFmpeg wajib. API, jaringan, memori dan waktu render server dapat memengaruhi hasil serta durasi.
+**Biaya:** pembuatan video ini berbayar. Dengan default di atas, 10 × 8 detik tanpa audio menggunakan tarif rute model yang saat ini tertera sekitar **US$2.40 per video**. Tarif dapat berubah dan model pilihan lain bisa lebih mahal. Cek [harga/model video OpenRouter](https://openrouter.ai/api/v1/videos/models) sebelum mengirim command. `STORY_VIDEO_NATIVE_VIDEO=false` mematikan backend video berbayar. `STORY_VIDEO_VIDEO_MODEL`, `STORY_VIDEO_VIDEO_CLIPS` (6–10), dan `STORY_VIDEO_CLIP_SECONDS` (4/6/8) dapat dikonfigurasi privat.
 
-## Menu dan daftar fitur
+Jika video AI ditolak atau gagal, bot beralih ke renderer lokal dengan ilustrasi 3D prosedural dan gerak kamera/transisi supaya tetap menghasilkan MP4; fallback itu bukan generative video dan tidak setara gerak karakter pada model video. Narasi memakai espeak bila tersedia; musik latar opsional melalui `STORY_VIDEO_MUSIC` (path lokal).
 
-`.menu` mencoba gambar anime otomatis; SVG lokal hanya dipakai bila layanan gambar gagal. Menu juga menampilkan daftar kategori interaktif dan fallback teks. `.menuall` menampilkan perintah terdaftar yang benar-benar ditangani bot; beberapa fitur memerlukan API key atau hak admin WhatsApp. Kunci AI/transkripsi perlu diisi hanya jika fitur terkait dipakai. Tak ada janji bahwa setiap situs/API publik selalu online.
+Model, key, saldo, wilayah/provider yang didukung, dan CA server memengaruhi hasil. Tes otomatis tidak membuktikan provider akan menerima job live.
 
-## Owner dan keamanan
+## Fitur lain dan keamanan
 
-Nomor owner yang diotorisasi: `6285194654911`. Verifikasi OTP email membutuhkan `GMAIL_USER`, `GMAIL_APP_PASSWORD` (Google App Password), `OWNER_EMAIL` dan SMTP yang valid; password hanya pada `.env` privat. Jangan bagikan token, log sensitif, sesi WhatsApp, atau file auth. Aksi admin grup juga membutuhkan bot dan pengirim berstatus admin.
+- Nomor owner di kode ditetapkan mutlak `6285194654911`; `.env` tidak dapat menggantinya.
+- `.menu` mencoba foto anime baru otomatis dan memakai aset lokal hanya bila penyedia foto gagal. `.menuall` menampilkan command aktif saja.
+- `.hd` / `.hdv` mengubah ukuran atau encode ulang secara lokal, bukan AI super-resolution.
+- Command grup memerlukan hak admin sesuai konteks; warning moderasi bukan jaminan penghapusan pesan.
+- `.env`, OTP email, kredensial, autentikasi Baileys, dan file sesi tidak disertakan di repo.
 
-## Pemeriksaan
+## Verifikasi
 
-`npm run check` menjalankan pemeriksaan sintaks dan tes otomatis lokal. Tes downloader memakai binary tiruan agar tidak mengunduh dari YouTube/TikTok; tes video menghasilkan MP4 dari input fixture. Tes itu tidak membuktikan live download, akun/API, server `.env`, atau pengiriman WhatsApp. Verifikasi live harus dijalankan di host bot dengan URL publik dan hanya setelah pemilik menyetujui perubahan/restart.
+`npm run check` menjalankan pemeriksaan sintaks dan tes otomatis. Tes integrasi downloader/API memakai mock; uji live WhatsApp, OpenRouter video generation, DKEY, unduhan YouTube/TikTok, saldo, dan izin grup hanya dapat dilakukan dari server dan akun yang benar. Deploy/restart dilakukan oleh operator setelah meninjau commit; perubahan kode saja tidak memperbarui proses bot yang sedang berjalan.

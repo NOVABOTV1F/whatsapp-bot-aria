@@ -26,8 +26,8 @@ test('lyrics lookup rejects plain-only, mismatched or unavailable results', asyn
 });
 
 test('speech transcription turns real API segments into timestamped LRC and keeps credentials private', async () => {
-  const oldKey = process.env.DKEY_API_KEY, oldBase = process.env.DKEY_BASE_URL;
-  process.env.DKEY_API_KEY = 'test-only-secret'; process.env.DKEY_BASE_URL = 'https://dkey.example/v1';
+  const oldKey = process.env.DKEY_API_KEY, oldBase = process.env.DKEY_BASE_URL, oldOpenRouterModel=process.env.OPENROUTER_AUDIO_TRANSCRIPTION_MODEL;
+  process.env.DKEY_API_KEY = 'test-only-secret'; process.env.DKEY_BASE_URL = 'https://dkey.example/v1'; delete process.env.OPENROUTER_AUDIO_TRANSCRIPTION_MODEL;
   let request;
   try {
     const result = await transcribeSyncedLyrics(Buffer.from('fake-mp3'), async (url, options) => {
@@ -36,11 +36,17 @@ test('speech transcription turns real API segments into timestamped LRC and keep
     });
     assert.equal(request.url,'https://dkey.example/v1/audio/transcriptions');
     assert.equal(request.options.headers.Authorization,'Bearer test-only-secret');
+    assert.equal(request.options.body.get('model'),'whisper-1');
+    assert.equal(request.options.body.get('timestamp_granularities[]'),'segment');
+    assert.equal(request.options.body.has('language'),false);
     assert.match(request.options.body.get('file').name,/\.mp3$/);
     assert.equal(result.source,'transcription');
     assert.equal(result.lyrics,'[00:01.25]halo dunia\n[01:02.50]musik berjalan');
   } finally {
     if(oldKey===undefined)delete process.env.DKEY_API_KEY;else process.env.DKEY_API_KEY=oldKey;
     if(oldBase===undefined)delete process.env.DKEY_BASE_URL;else process.env.DKEY_BASE_URL=oldBase;
+    if(oldOpenRouterModel===undefined)delete process.env.OPENROUTER_AUDIO_TRANSCRIPTION_MODEL;else process.env.OPENROUTER_AUDIO_TRANSCRIPTION_MODEL=oldOpenRouterModel;
   }
 });
+
+test('OpenRouter transcription uses its supported model id and segment timestamp mode',async()=>{const oldD=process.env.DKEY_API_KEY,oldO=process.env.OPENROUTER_API_KEY,oldModel=process.env.AUDIO_TRANSCRIPTION_MODEL;delete process.env.DKEY_API_KEY;process.env.OPENROUTER_API_KEY='test-openrouter';process.env.AUDIO_TRANSCRIPTION_MODEL='whisper-1';let body;try{const result=await transcribeSyncedLyrics(Buffer.from('audio'),async(_url,options)=>{body=options.body;return new Response(JSON.stringify({segments:[{start:0.5,text:'test'}]}),{status:200});});assert.equal(body.get('model'),'openai/whisper-large-v3');assert.equal(body.get('timestamp_granularities[]'),'segment');assert.equal(result.lyrics,'[00:00.50]test');}finally{if(oldD===undefined)delete process.env.DKEY_API_KEY;else process.env.DKEY_API_KEY=oldD;if(oldO===undefined)delete process.env.OPENROUTER_API_KEY;else process.env.OPENROUTER_API_KEY=oldO;if(oldModel===undefined)delete process.env.AUDIO_TRANSCRIPTION_MODEL;else process.env.AUDIO_TRANSCRIPTION_MODEL=oldModel;}});

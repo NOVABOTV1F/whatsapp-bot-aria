@@ -31,16 +31,18 @@ export async function transcribeSyncedLyrics(audioBuffer, fetchImpl = fetch) {
   const dkey = String(process.env.DKEY_API_KEY || '').trim();
   const openrouter = String(process.env.OPENROUTER_API_KEY || '').trim();
   const base = String(process.env.DKEY_BASE_URL || 'https://dkey.my.id/v1').replace(/\/+$/, '');
-  const model = String(process.env.AUDIO_TRANSCRIPTION_MODEL || 'whisper-1').trim();
-  if (dkey) candidates.push({ key: dkey, url: `${base}/audio/transcriptions`, model });
-  if (openrouter) candidates.push({ key: openrouter, url: 'https://openrouter.ai/api/v1/audio/transcriptions', model });
+  const legacyModel = String(process.env.AUDIO_TRANSCRIPTION_MODEL || '').trim();
+  if (dkey) candidates.push({ key: dkey, url: `${base}/audio/transcriptions`, model: String(process.env.DKEY_AUDIO_TRANSCRIPTION_MODEL || legacyModel || 'whisper-1').trim() });
+  if (openrouter) candidates.push({ key: openrouter, url: 'https://openrouter.ai/api/v1/audio/transcriptions', model: String(process.env.OPENROUTER_AUDIO_TRANSCRIPTION_MODEL || (/^[\w.-]+\/[\w.-]+$/.test(legacyModel) ? legacyModel : 'openai/whisper-large-v3')).trim() });
   for (const candidate of candidates) {
     try {
       const form = new FormData();
       form.append('file', new Blob([input], { type: 'audio/mpeg' }), 'aria-audio.mp3');
       form.append('model', candidate.model);
       form.append('response_format', 'verbose_json');
-      form.append('language', 'id');
+      form.append('timestamp_granularities[]', 'segment');
+      const language = String(process.env.AUDIO_TRANSCRIPTION_LANGUAGE || '').trim();
+      if (language) form.append('language', language);
       const response = await fetchImpl(candidate.url, {
         method: 'POST', headers: { Authorization: `Bearer ${candidate.key}` }, body: form,
         signal: AbortSignal.timeout(90000),

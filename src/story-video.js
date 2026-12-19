@@ -4,6 +4,7 @@ import { randomUUID, createHash } from 'node:crypto';
 import { spawn, spawnSync } from 'node:child_process';
 import sharp from 'sharp';
 import { generateHordeImage } from './free-image.js';
+import { generateOpenRouterClip } from './openrouter-video.js';
 
 const API='https://openrouter.ai/api/v1';
 const ROOT=path.resolve(process.env.STORY_VIDEO_DATA_DIR||'data/story-videos');
@@ -173,8 +174,8 @@ async function composeSceneFrame(story,scene,index,total,artPath,output){
 function run(binary,args,timeout=120000,stage='video'){return new Promise((resolve,reject)=>{const child=spawn(binary,args,{stdio:['ignore','ignore','pipe']});let stderr='',settled=false;child.stderr.on('data',chunk=>{stderr=(stderr+chunk.toString()).slice(-3000);});const finish=(fn,value)=>{if(settled)return;settled=true;clearTimeout(timer);fn(value);};const timer=setTimeout(()=>{child.kill('SIGKILL');finish(reject,new Error(`Render ${stage} melewati batas waktu ${Math.round(timeout/1000)} detik.`));},timeout);child.once('error',()=>finish(reject,new Error(binary.includes('ffmpeg')?'FFmpeg tidak tersedia di server.':'Sintesis suara gagal.')));child.once('close',(code,signal)=>{if(code===0)return finish(resolve);const detail=safeString(stderr.replace(/(?:\/home\/[^\s]+|\/tmp\/[^\s]+)/g,'[file]'),240);const reason=detail?`: ${detail}`:` (kode ${code??signal??'tidak diketahui'})`;finish(reject,new Error(binary.includes('ffmpeg')?`FFmpeg gagal saat ${stage}${reason}`:`Suara narasi tidak tersedia${reason}`));});});}
 function videoEncoderArgs(binary){const probe=spawnSync(binary,['-hide_banner','-encoders'],{encoding:'utf8',timeout:10000,maxBuffer:4*1024*1024,windowsHide:true});const encoders=`${probe.stdout||''}\n${probe.stderr||''}`;if(probe.status===0&&!/\blibx264\b/.test(encoders))return['-c:v','mpeg4','-q:v','4','-threads','2'];return['-c:v','libx264','-preset','veryfast','-crf','23','-threads','2'];}
 function quoteConcat(file){return `'${file.replace(/'/g,"'\\''")}'`;}
-async function synthesize(narration,dir){
-  const binaries=['espeak-ng','espeak'];for(const binary of binaries){if(spawnSync(binary,['--version'],{stdio:'ignore',timeout:3000}).error)continue;const output=path.join(dir,'narration.wav');try{await run(binary,['-v','id','-s','148','-w',output,narration],45000);const stat=await fs.stat(output);if(stat.size>44)return output;}catch{}await fs.rm(output,{force:true}).catch(()=>{});}return null;
+async function synthesize(narration,dir,filename='narration.wav'){
+  const binaries=['espeak-ng','espeak'];for(const binary of binaries){if(spawnSync(binary,['--version'],{stdio:'ignore',timeout:3000}).error)continue;const output=path.join(dir,filename);try{await run(binary,['-v','id','-s','148','-w',output,narration],45000);const stat=await fs.stat(output);if(stat.size>44)return output;}catch{}await fs.rm(output,{force:true}).catch(()=>{});}return null;
 }
 
 export async function renderStoryVideo(story,{durationSeconds=VIDEO_SECONDS,allowVoice=true,onProgress=async()=>{}}={}){
@@ -202,6 +203,59 @@ export async function renderStoryVideo(story,{durationSeconds=VIDEO_SECONDS,allo
     return{buffer:result,hasVoice:Boolean(voice),hasMusic:Boolean(musicPath),duration,title:story.title,illustration:artResult.localFallbackCount?'AI Horde + fallback 3D lokal':'AI Horde',illustrationFallback:artResult.localFallbackCount,storyMode:story.source||'ai'};
   }finally{await fs.rm(dir,{recursive:true,force:true}).catch(()=>{});}
 }
+
+function makeNativeVideoPlan(story, clipCount) {
+  const count=Math.max(story.scenes.length,Math.min(10,Math.floor(Number(clipCount)||10)));
+  const allocation=story.scenes.map(()=>1);
+  for(let i=0;i<count-story.scenes.length;i++)allocation[i%allocation.length]++;
+  const plan=[];
+  for(let sceneIndex=0;sceneIndex<story.scenes.length;sceneIndex++)for(let shot=0;shot<allocation[sceneIndex];shot++)plan.push({sceneIndex,shot,shotsInScene:allocation[sceneIndex]});
+  return plan;
+}
+function nativeVideoPrompt(story,scene,shot,shotsInScene,clipSeconds=8){
+  const character=safeString(story.characterGuide,360)||'Pertahankan tokoh dan pakaian secara konsisten di seluruh klip.';
+  const movement=shot===0?safeString(scene.motion||'kamera bergerak mendekat perlahan',100):'lanjutkan momen yang sama dari sudut kamera baru, aksi dan ekspresi berkembang alami';
+  return `Buat klip video animasi vertikal 9:16 selama ${clipSeconds} detik. Gaya film kartun 3D CGI premium untuk keluarga, karakter bulat ekspresif dengan detail wajah, shading dimensional, pencahayaan sinematik, latar Indonesia yang kaya detail dan gerakan karakter sungguhan yang terlihat. Cerita “${safeString(story.title,90)}”. Desain karakter wajib konsisten: ${character}. Adegan: ${safeString(scene.visual,260)}. Gerakan tokoh dan kamera: ${movement}. ${shot>0?'Ini shot lanjutan adegan yang sama, jangan ubah pakaian atau wajah karakter.':'Buka dengan aksi yang langsung terbaca, bukan pose diam.'} Gerakan halus dan terus berlangsung sepanjang klip, ekspresi berubah, tangan dan tubuh bergerak natural, parallax latar, depth of field, satu adegan utuh tanpa cut mendadak. Jangan membuat teks, subtitle, logo, watermark, kolase, atau karakter tambahan.`.slice(0,1600);
+}
+async function renderNativeOpenRouterStory(story,{allowVoice=true,onProgress=async()=>{}}={}){
+  const model=safeString(process.env.STORY_VIDEO_VIDEO_MODEL||'google/veo-3.1-lite',100),clipSeconds=Number(process.env.STORY_VIDEO_CLIP_SECONDS||8),plan=makeNativeVideoPlan(story,process.env.STORY_VIDEO_VIDEO_CLIPS||10);
+  if(![4,6,8].includes(clipSeconds))throw new Error('STORY_VIDEO_CLIP_SECONDS hanya boleh 4, 6, atau 8.');
+  const dir=path.join(ROOT,randomUUID());await fs.mkdir(dir,{recursive:true,mode:0o700});const rawPaths=new Array(plan.length),usage=new Array(plan.length),clips=[];let cursor=0,done=0;
+  try{
+    await fs.chmod(dir,0o700).catch(()=>{});await onProgress(`OpenRouter menyiapkan ${plan.length} klip animasi 3D vertikal ${clipSeconds} detik; tiap klip dirender sungguhan, bukan slideshow.`);
+    const worker=async()=>{while(true){const index=cursor++;if(index>=plan.length)return;const shot=plan[index],scene=story.scenes[shot.sceneIndex];await onProgress(`🎥 Render klip 3D ${index+1}/${plan.length}: ${safeString(scene.caption,50)}…`);
+      const result=testHooks.generateVideoClip?await testHooks.generateVideoClip({prompt:nativeVideoPrompt(story,scene,shot.shot,shot.shotsInScene,clipSeconds),model,duration:clipSeconds,resolution:'720p',aspectRatio:'9:16',index,sceneIndex:shot.sceneIndex}):await generateOpenRouterClip({prompt:nativeVideoPrompt(story,scene,shot.shot,shot.shotsInScene,clipSeconds),model,duration:clipSeconds,resolution:'720p',aspectRatio:'9:16',maxWaitMs:420000});
+      if(!Buffer.isBuffer(result?.buffer)||result.buffer.length<1024)throw new Error(`OpenRouter tidak menghasilkan MP4 untuk klip ${index+1}.`);const generatedPath=path.join(dir,`generated-${String(index).padStart(2,'0')}.mp4`);await fs.writeFile(generatedPath,result.buffer,{mode:0o600});rawPaths[index]=generatedPath;usage[index]=result.usage||null;done++;await onProgress(`✅ Klip animasi 3D ${done}/${plan.length} selesai.`);
+    }};
+    const settled=await Promise.allSettled(Array.from({length:Math.min(2,plan.length)},()=>worker()));const failed=settled.find(row=>row.status==='rejected');if(failed){const partialCost=usage.reduce((sum,row)=>sum+(Number(row?.cost)||0),0);throw new Error(`${safeString(failed.reason?.message||'klip gagal dibuat',180)}${partialCost?` Sebagian klip sudah diproses; biaya terlapor sementara US$${partialCost.toFixed(4)}.`:''}`);}
+    const ffmpeg=process.env.FFMPEG_PATH||'ffmpeg',encoder=videoEncoderArgs(ffmpeg);
+    for(let i=0;i<plan.length;i++){
+      const rawPath=rawPaths[i],overlayPath=path.join(dir,`overlay-${String(i).padStart(2,'0')}.png`),clipPath=path.join(dir,`clip-${String(i).padStart(2,'0')}.mp4`);
+      await sharp(Buffer.from(createOverlaySvg(story,story.scenes[plan[i].sceneIndex],plan[i].sceneIndex,story.scenes.length))).png().toFile(overlayPath);
+      const videoFilter='[0:v]scale=576:1024:force_original_aspect_ratio=increase,crop=576:1024,fps=24,setsar=1[base];[1:v]format=rgba[ov];[base][ov]overlay=0:0:shortest=1,format=yuv420p[vout]';
+      await run(ffmpeg,['-hide_banner','-loglevel','error','-y','-i',rawPath,'-loop','1','-framerate','24','-i',overlayPath,'-filter_complex',videoFilter,'-map','[vout]','-an','-t',String(clipSeconds),...encoder,'-pix_fmt','yuv420p','-movflags','+faststart',clipPath],180000,`overlay klip 3D ${i+1}`);await fs.rm(rawPath,{force:true});await fs.rm(overlayPath,{force:true});
+      clips.push({path:clipPath,seconds:clipSeconds,sceneIndex:plan[i].sceneIndex});
+    }
+    const transition=.45,silent=path.join(dir,'native-silent.mp4'),filters=[];let previous='[0:v]',elapsed=0;
+    for(let i=1;i<clips.length;i++){elapsed+=clips[i-1].seconds;const label=`[native${i}]`,offset=(elapsed-transition*i).toFixed(3);filters.push(`${previous}[${i}:v]xfade=transition=fade:duration=${transition}:offset=${offset}${label}`);previous=label;}filters.push(`${previous}format=yuv420p[vout]`);
+    await onProgress('🎞️ Menggabungkan klip 3D, subtitle, dan transisi sinematik…');
+    await run(ffmpeg,['-hide_banner','-loglevel','error','-y',...clips.flatMap(clip=>['-i',clip.path]),'-filter_complex',filters.join(';'),'-map','[vout]','-an','-r','24',...encoder,'-pix_fmt','yuv420p','-movflags','+faststart',silent],240000,'transisi klip OpenRouter');
+    const totalDuration=clipSeconds*clips.length-transition*(clips.length-1),output=path.join(dir,'story-native.mp4'),voicePaths=[];
+    if(allowVoice){for(let i=0;i<story.scenes.length;i++){const voice=await synthesize(story.scenes[i].narration,dir,`voice-${i}.wav`);if(voice)voicePaths.push({path:voice,sceneIndex:i});}}
+    const musicPath=String(process.env.STORY_VIDEO_MUSIC||'').trim()?path.resolve(process.env.STORY_VIDEO_MUSIC.trim()):'';
+    if(musicPath){const stat=await fs.stat(musicPath);if(!stat.isFile()||stat.size>40*1024*1024)throw new Error('File musik STORY_VIDEO_MUSIC harus file biasa dan maksimal 40 MB.');}
+    if(voicePaths.length||musicPath){const filter=[];let audioLabel='';
+      if(voicePaths.length){const starts=new Map();let clipStart=0,lastScene=-1;for(let i=0;i<clips.length;i++){const item=clips[i];if(item.sceneIndex!==lastScene){starts.set(item.sceneIndex,Math.round(clipStart*1000));lastScene=item.sceneIndex;}clipStart+=item.seconds-(i<clips.length-1?transition:0);}const labels=[];for(let i=0;i<voicePaths.length;i++){const sourceIndex=i+1,label=`[voice${i}]`,delay=starts.get(voicePaths[i].sceneIndex)||0;filter.push(`[${sourceIndex}:a]adelay=${delay}|${delay},volume=1.0${label}`);labels.push(label);}filter.push(`${labels.join('')}amix=inputs=${labels.length}:duration=longest:normalize=0,volume=1[voice]`);audioLabel='[voice]';}
+      if(musicPath){const musicIndex=voicePaths.length+1;filter.push(`[${musicIndex}:a]volume=0.16[music]`);if(audioLabel){filter.push(`${audioLabel}[music]amix=inputs=2:duration=longest:normalize=0[aout]`);audioLabel='[aout]';}else audioLabel='[music]';}
+      const inputArgs=['-i',silent,...voicePaths.flatMap(v=>['-i',v.path]),...(musicPath?['-stream_loop','-1','-i',musicPath]:[])];
+      await run(ffmpeg,['-hide_banner','-loglevel','error','-y',...inputArgs,'-filter_complex',filter.join(';'),'-map','0:v:0','-map',audioLabel,'-t',totalDuration.toFixed(3),'-c:v','copy','-c:a','aac','-b:a','112k','-movflags','+faststart',output],120000,'pencampuran suara video 3D');
+    }else await fs.rename(silent,output);
+    const buffer=await fs.readFile(output);if(!buffer.length||buffer.length>MAX_VIDEO_BYTES)throw new Error('Video AI melebihi batas 40 MB; kurangi STORY_VIDEO_VIDEO_CLIPS atau STORY_VIDEO_CLIP_SECONDS.');
+    await onProgress('Animasi 3D selesai, menyiapkan MP4 untuk dikirim.');
+    const videoCostUsd=usage.reduce((sum,row)=>sum+(Number(row?.cost)||0),0);return{buffer,hasVoice:voicePaths.length>0,hasMusic:Boolean(musicPath),duration:totalDuration,title:story.title,illustration:'OpenRouter native 3D video',illustrationFallback:0,storyMode:story.source||'ai',motionBackend:'OpenRouter Video Generation',videoModel:model,generatedClips:clips.length,videoCostUsd:videoCostUsd||null};
+  }finally{await fs.rm(dir,{recursive:true,force:true}).catch(()=>{});}
+}
+
 function localFallbackStory(topic){
   const subject=safeString(topic,110),lower=subject.toLowerCase(),words=subject.split(/\s+/).filter(Boolean),stop=new Set(['bajak','laut','perang','zombie','hantu','kisah','cerita','petualangan','tentang','dan','di','ke','si','sang','yang','lucu','seru','video','animasi']);
   const names=words.filter(word=>!stop.has(word.toLowerCase())&&/^[\p{L}][\p{L}'-]{1,20}$/u.test(word));
@@ -234,8 +288,14 @@ function localFallbackStory(topic){
   return{title:`${subject} — cerita animasi`,characterGuide,scenes,source:'local-template'};
 }
 
-export async function createStoryVideo(topic,{durationSeconds=VIDEO_SECONDS,allowVoice=true,onProgress=async()=>{},chatId=''}={}){
+export async function createStoryVideo(topic,{durationSeconds=VIDEO_SECONDS,allowVoice=true,allowNativeVideo=false,onProgress=async()=>{},chatId=''}={}){
   const clean=safeString(topic,MAX_TOPIC);if(clean.length<4)throw new Error('Tulis topik cerita minimal 4 karakter.');let story;
   try{story=await generateStory(clean,chatId);}catch(error){story=localFallbackStory(clean);await onProgress(`API naskah tidak tersedia (${safeString(error?.message||'gagal',100)}); cerita lokal disiapkan supaya video tetap jadi.`);}
-  await onProgress('Naskah selesai, menyiapkan ilustrasi komik AI tiap adegan.');const result=await renderStoryVideo(story,{durationSeconds,allowVoice,onProgress});result.storyMode=story.source||'ai';return result;
+  const configuredVideoKey=Boolean(String(process.env.OPENROUTER_API_KEY||'').trim()),nativeRequested=process.env.STORY_VIDEO_NATIVE_VIDEO!=='false';
+  const useNativeVideo=nativeRequested&&Boolean(testHooks.generateVideoClip||(allowNativeVideo&&configuredVideoKey&&durationSeconds===VIDEO_SECONDS&&!testHooks.request));
+  if(useNativeVideo){
+    try{const result=await renderNativeOpenRouterStory(story,{allowVoice,onProgress});result.storyMode=story.source||'ai';return result;}
+    catch(error){await onProgress(`OpenRouter video AI belum berhasil (${safeString(error?.message||'gagal',130)}); beralih ke animasi 3D fallback lokal supaya file video tetap jadi.`);}
+  }
+  await onProgress('Naskah selesai, menyiapkan ilustrasi AI tiap adegan; mode fallback lokal menambahkan gerak kamera dan transisi.');const result=await renderStoryVideo(story,{durationSeconds,allowVoice,onProgress});result.storyMode=story.source||'ai';return result;
 }
