@@ -12,11 +12,11 @@ Node.js ES Modules bot using Baileys. Requires Node.js 22+ and FFmpeg for video-
 
 ## Video cerita langsung lewat WhatsApp
 
-Gunakan `.buatkan <ide cerita>` atau `.buatvideo <ide cerita>` di chat bot. ARIA meminta naskah 6 adegan berbahasa Indonesia ke OpenRouter, merender video ilustrasi vertikal lokal dengan FFmpeg, membakar teks caption ke gambar, dan mengirim MP4 kembali ke chat (default sekitar 2 menit). `.txt2vid` juga menjadi alias.
+Gunakan `.buatkan <ide cerita>` atau `.buatvideo <ide cerita>` di chat bot. ARIA meminta naskah 6 adegan berbahasa Indonesia ke OpenRouter, lalu membuat ilustrasi animasi 2D unik untuk tiap adegan memakai AI Horde gratis (tanpa API key) dan menggabungkannya lewat FFmpeg menjadi MP4 vertikal sekitar 2 menit. Ada prompt konsistensi tokoh, caption tertanam, gerak kamera Ken Burns 24 fps, dan transisi crossfade. `.txt2vid` juga menjadi alias.
 
 Untuk biaya aman, fitur ini memakai **hanya** model OpenRouter yang ID-nya berakhiran `:free` dan harga prompt/kompletion di katalog sama dengan nol. Tidak ada fallback ke model berbayar. Secret `OPENROUTER_API_KEY` harus diisi privat di server `.env`; token/key jangan pernah dikirim ke chat. Kuota model gratis dan ketersediaan jaringan tetap bisa membatasi pembuatan. Jika balasan naskah terpotong, potongan disimpan privat di `data/story-videos/` dan perintah yang sama dapat melanjutkan.
 
-FFmpeg wajib. Jika `espeak-ng` atau `espeak` tersedia dengan suara Indonesia, hasil menyertakan narasi; jika tidak, video tetap dikirim dengan subtitle/caption tanpa narasi suara. Musik latar bisa diatur opsional lewat `STORY_VIDEO_MUSIC=/path/ke/musik.mp3`, lalu bot akan mengulang musik dengan volume pelan. Visualnya ilustrasi lokal 2.5D sederhana, bukan hasil text-to-video atau animasi 3D AI. Video dibatasi 40 MB. Proses dirender di server, dan bot hanya mengizinkan satu render pada satu waktu dengan jeda 10 menit per chat setelah berhasil.
+FFmpeg wajib. AI Horde gratis membuat 6 gambar adegan, paling banyak 2 permintaan bersamaan; ketersediaan pekerja/jaringan bisa membuatnya menunggu atau gagal. Jika ilustrasi gagal, bot menolak mengirim versi stick-figure sederhana. Gaya visual opsional dapat diatur lewat `STORY_VIDEO_ART_STYLE`. Jika `espeak-ng` atau `espeak` tersedia dengan suara Indonesia, hasil menyertakan narasi; jika tidak, caption tetap tampil tanpa narasi. Musik latar opsional melalui `STORY_VIDEO_MUSIC=/path/ke/musik.mp3`. Hasil adalah rangkaian ilustrasi AI 2D dengan gerak kamera dan transisi, bukan text-to-video penuh atau animasi 3D. Batas video 40 MB; satu render global pada satu waktu dan jeda 10 menit per chat setelah berhasil.
 
 ## Gmail OTP OWNER
 
