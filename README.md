@@ -18,6 +18,14 @@ Untuk biaya aman, fitur ini memakai **hanya** model OpenRouter yang ID-nya berak
 
 FFmpeg wajib. AI Horde gratis membuat 6 gambar adegan, paling banyak 2 permintaan bersamaan; ketersediaan pekerja/jaringan bisa membuatnya menunggu atau gagal. Jika ilustrasi gagal, bot menolak mengirim versi stick-figure sederhana. Gaya visual opsional dapat diatur lewat `STORY_VIDEO_ART_STYLE`. Jika `espeak-ng` atau `espeak` tersedia dengan suara Indonesia, hasil menyertakan narasi; jika tidak, caption tetap tampil tanpa narasi. Musik latar opsional melalui `STORY_VIDEO_MUSIC=/path/ke/musik.mp3`. Hasil adalah rangkaian ilustrasi AI 2D dengan gerak kamera dan transisi, bukan text-to-video penuh atau animasi 3D. Batas video 40 MB; satu render global pada satu waktu dan jeda 10 menit per chat setelah berhasil.
 
+## Musik video, unduhan, dan pencarian
+
+Balas pesan audio/video dengan `.gtmp3`, atau gunakan `.gtmp3 <URL YouTube/TikTok>` untuk membuat visualizer musik vertikal. Visual spektrum bergerak dibuat lokal lewat FFmpeg mengikuti audio yang sama dan musik aslinya dimasukkan ke MP4; tidak membutuhkan API berbayar atau OpenRouter. Batas input 80 MB dan 180 detik. Ini visualizer musik, bukan animasi karakter AI seperti `.buatvideo`.
+
+`.play <URL YouTube>` dan `.tt <URL TikTok>` mengirim satu video dengan soundtrack yang tertanam, supaya tidak ada unduhan MP3 terpisah yang bisa berbeda dari video. Lirik bertimestamp dikirim sebagai `.lrc` hanya jika cocok tersedia. `.ytscan <kata>` menargetkan 15 hasil; `.ytmsearch <kata>` menargetkan sampai 20. Keduanya menyertakan thumbnail dan tautan. `.ttsearch <kata>` dan alias `.ttsch <kata>` menargetkan sampai 20 hasil TikTok dengan thumbnail/link; jumlah aktual bergantung pada hasil yang dibuka untuk umum. TikTok dapat menolak atau membatasi akses (HTTP 403/429), jadi bot tidak memakai cookie atau sesi akun untuk mengakalinya.
+
+Pencarian mengirim setiap hasil sebagai pesan dengan thumbnail terpisah. Jika sumber tidak mengembalikan thumbnail publik, hasil tersebut dikirim sebagai teks dengan tautan.
+
 ## Gmail OTP OWNER
 
 Privately set `GMAIL_USER=raran6610@gmail.com`, `GMAIL_APP_PASSWORD` (Google App Password; the owner creates this in Google Account after enabling 2-Step Verification), `OWNER_EMAIL`, `OWNER_NUMBER`, `OWNER_NAME=ARIA_OWNER`, `OTP_LENGTH=10`, `OTP_MAX_ATTEMPTS=2`, and `OTP_EXPIRY_MINUTES=5`. Keep the App Password only in server `.env`; never send it to WhatsApp or include it in logs/menu. In a private chat from the registered owner number, request `.otp_owner <OWNER_EMAIL>`, then enter `.code:<code>` received by email. OTP session expires after 10 minutes after successful verification. This workflow has automated tests with mocked SMTP; real Gmail SMTP still requires configuration and live verification.
@@ -26,4 +34,4 @@ Privately set `GMAIL_USER=raran6610@gmail.com`, `GMAIL_APP_PASSWORD` (Google App
 
 `.menuall` is built from the command handler registry and lists available implemented commands only. The repository does not yet implement the full requested target of 60 user and 45 owner commands, and does not yet provide the requested allowlisted `.env` manager. Do not describe this branch as complete or production-ready for that target. Existing external services depend on provider/network availability. Unit tests do not prove WhatsApp/provider live connectivity.
 
-Automated tests verify local behavior only, not live WhatsApp, OpenRouter, TTS, or downloader connectivity.
+Automated tests verify local behavior only, not live WhatsApp, OpenRouter, TikTok/YouTube search or downloader connectivity.

@@ -54,15 +54,27 @@ async function freeModels(){
 async function requestJson(modelList,messages){
   if(testHooks.request)return testHooks.request({modelList,messages});
   const key=String(process.env.OPENROUTER_API_KEY||'').trim();
-  const payload={model:modelList[0],messages,temperature:0.7,max_tokens:4200};
-  if(modelList.length>1)payload.models=modelList.slice(1);
-  let response;
-  try{response=await fetch(`${API}/chat/completions`,{method:'POST',headers:{'Authorization':`Bearer ${key}`,'Content-Type':'application/json','HTTP-Referer':process.env.OPENROUTER_SITE_URL||'https://localhost','X-Title':'ARIA WhatsApp Story Video'},body:JSON.stringify(payload),signal:AbortSignal.timeout(150000)});}catch(e){throw new Error(e?.name==='TimeoutError'?'AI gratis timeout. Coba ulangi nanti.':'Jaringan OpenRouter tidak dapat dijangkau.');}
-  if(!response.ok)throw new Error(response.status===429?'Kuota model gratis sedang habis; tunggu lalu coba lagi.':`OpenRouter HTTP ${response.status}.`);
-  const data=await response.json().catch(()=>null),served=String(data?.model||''),text=data?.choices?.[0]?.message?.content,finish=String(data?.choices?.[0]?.finish_reason||'stop');
-  if(!isFreeStoryModel(served))throw new Error('Model yang membalas tidak bisa diverifikasi gratis; hasil ditolak.');
-  if(typeof text!=='string'||!text.trim())throw new Error('AI gratis belum mengembalikan naskah.');
-  return{content:text,finish,model:served};
+  const candidates=[...new Set((modelList||[]).filter(isFreeStoryModel))].slice(0,2);
+  if(!candidates.length)throw new Error('Belum ada model gratis yang dapat digunakan.');
+  let lastError='';
+  for(const [index,model] of candidates.entries()){
+    const payload={model,messages,temperature:0.7,max_tokens:4200};
+    let response;
+    try{response=await fetch(`${API}/chat/completions`,{method:'POST',headers:{'Authorization':`Bearer ${key}`,'Content-Type':'application/json','HTTP-Referer':process.env.OPENROUTER_SITE_URL||'https://localhost','X-Title':'ARIA WhatsApp Story Video'},body:JSON.stringify(payload),signal:AbortSignal.timeout(150000)});}catch(e){throw new Error(e?.name==='TimeoutError'?'AI gratis timeout. Coba ulangi nanti.':'Jaringan OpenRouter tidak dapat dijangkau.');}
+    if(!response.ok){
+      const errorBody=await response.json().catch(()=>null);
+      const raw=String(errorBody?.error?.message||errorBody?.message||'');
+      const detail=safeString(raw,160).replace(/(?:sk-or-v1-|sk-)[A-Za-z0-9_-]{8,}/gi,'[redacted]').replace(/Bearer\s+\S+/gi,'Bearer [redacted]');
+      lastError=response.status===429?'Kuota model gratis sedang habis; tunggu lalu coba lagi.':`OpenRouter HTTP ${response.status}${detail?`: ${detail}`:'.'}`;
+      if(index<candidates.length-1&&[400,404,429,502,503].includes(response.status))continue;
+      throw new Error(lastError);
+    }
+    const data=await response.json().catch(()=>null),served=String(data?.model||''),text=data?.choices?.[0]?.message?.content,finish=String(data?.choices?.[0]?.finish_reason||'stop');
+    if(!isFreeStoryModel(served))throw new Error('Model yang membalas tidak bisa diverifikasi gratis; hasil ditolak.');
+    if(typeof text!=='string'||!text.trim())throw new Error('AI gratis belum mengembalikan naskah.');
+    return{content:text,finish,model:served};
+  }
+  throw new Error(lastError||'Model AI gratis tidak dapat digunakan.');
 }
 
 function storyPrompt(topic){return `Tulis naskah video cerita pendek berbahasa Indonesia untuk topik: ${JSON.stringify(topic)}. Hasilkan tepat 6 adegan untuk video vertikal 9:16 sekitar 2 menit. Setiap adegan berisi caption (maks. 9 kata), narration (35-45 kata, natural dan berkesinambungan), visual (deskripsi frame 1-2 kalimat dengan latar, aksi, ekspresi tokoh, pencahayaan, maksimal 35 kata), dan motion (gerak tokoh/kamera yang sederhana, maksimal 12 kata). Sertakan characterGuide 1-2 kalimat yang menetapkan rupa, usia dewasa bila manusia, pakaian dan ciri tokoh utama agar sama di seluruh adegan. Alur lengkap pembuka-konflik-puncak-penutup. JSON saja: {"title":"...","characterGuide":"...","scenes":[{"caption":"...","narration":"...","visual":"...","motion":"..."}]}. Jangan keluarkan markdown/keterangan.`;}
