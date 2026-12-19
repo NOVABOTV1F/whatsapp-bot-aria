@@ -4,8 +4,12 @@ import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
 import { implementedUserCommands } from './commands.js';
 const prefix=process.env.BOT_PREFIX||'.';
+const animeApi='https://nekos.best/api/v2/waifu';
+const animeAgent='AriaWhatsAppBot (https://github.com/NOVABOTV1F/whatsapp-bot-aria)';
+const maxMediaBytes=80*1024*1024;
 const localAnimeImage=fileURLToPath(new URL('../assets/anime-menu.svg',import.meta.url));
 async function fallbackAnimeImage(){return sharp(await fs.readFile(localAnimeImage)).png().toBuffer();}
+async function freshAnimeImage(){const r=await fetch(animeApi,{headers:{'user-agent':animeAgent},signal:AbortSignal.timeout(12000)});if(!r.ok)throw Error(`Anime API HTTP ${r.status}`);const data=await r.json(),url=data?.results?.[0]?.url;if(!url)throw Error('Anime API tidak mengembalikan gambar.');const imageUrl=new URL(url);if(imageUrl.protocol!=='https:')throw Error('URL gambar tidak aman.');const media=await fetch(imageUrl,{headers:{'user-agent':animeAgent,'accept':'image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8'},signal:AbortSignal.timeout(20000)});if(!media.ok)throw Error(`Gambar anime HTTP ${media.status}`);const type=(media.headers.get('content-type')||'').split(';')[0].toLowerCase(),len=Number(media.headers.get('content-length')||0);if(len>maxMediaBytes)throw Error('Gambar anime lebih dari 80 MB.');const bytes=Buffer.from(await media.arrayBuffer());if(!['image/png','image/jpeg','image/webp'].includes(type)||!bytes.length||bytes.length>maxMediaBytes)throw Error('Format gambar anime tidak didukung atau melewati 80 MB.');return{buffer:bytes,url};}
 const defaultMenuAssetsDir=fileURLToPath(new URL('../data/menu-assets',import.meta.url));let menuAssetsDir=defaultMenuAssetsDir;
 const menuAssetPaths={video:path.join(menuAssetsDir,'menu-video.mp4'),audio:path.join(menuAssetsDir,'menu-audio.bin')};
 export function setMenuAssetDirectoryForTest(dir){const previous=menuAssetsDir;menuAssetsDir=dir?path.resolve(dir):defaultMenuAssetsDir;menuAssetPaths.video=path.join(menuAssetsDir,'menu-video.mp4');menuAssetPaths.audio=path.join(menuAssetsDir,'menu-audio.bin');return()=>{menuAssetsDir=previous;menuAssetPaths.video=path.join(menuAssetsDir,'menu-video.mp4');menuAssetPaths.audio=path.join(menuAssetsDir,'menu-audio.bin');};}
@@ -64,7 +68,7 @@ export async function sendMenu(sock,jid,sender='teman'){
 <.uuid> · <.reverse> <teks> · <.base64> encode/decode
 
 LAINNYA: ketuk *Pilih kategori* untuk membuka command yang benar-benar tersedia. Ketik .menuall untuk daftar teks.`;
-  try{const image=await fallbackAnimeImage();await sock.sendMessage(jid,{image,caption});}
+  try{let image;try{image=(await freshAnimeImage()).buffer;}catch(e){console.warn('fresh anime image unavailable; using bundled illustration',e?.message);image=await fallbackAnimeImage();}await sock.sendMessage(jid,{image,caption});}
   catch(e){console.warn('menu image send failed; sending text fallback',e?.message);await sock.sendMessage(jid,{text:`${caption}\n\n(Gambar menu tidak bisa dikirim pada perangkat ini.)`});}
   try{await sock.sendMessage(jid,listMessage());}
   catch(e){console.warn('interactive menu send failed; sending text list',e?.message);await sock.sendMessage(jid,{text:`📋 *MENU ARIA*\n${textMenu()}`});}
