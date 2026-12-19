@@ -6,6 +6,7 @@ import { downloadContentFromMessage, generateWAMessageFromContent, prepareWAMess
 import { youtubeSearch, tiktokSearch, googleSearch } from './public-search.js';
 import { sendSearchResults, sendYouTubeBatch } from './search-results.js';
 import { createMusicAnimation, probeAudioMetadata } from './music-video.js';
+import { recognizeMusic } from './music-recognition.js';
 import { downloadLocalVideo, downloadLocalMp3, validSource } from './local-downloader.js';
 import { generateHordeImage } from './free-image.js';
 import { findSyncedLyrics, transcribeSyncedLyrics } from './media-lyrics.js';
@@ -20,7 +21,9 @@ const defaultMediaDownloaders={video:downloadLocalVideo,audio:downloadLocalMp3};
 let mediaDownloaders={...defaultMediaDownloaders};
 let extractMediaAudio=extractVideoAudio;
 let musicVideoBuilder=createMusicAnimation;
+let musicTrackRecognizer=recognizeMusic;
 export function setMusicVideoBuilderForTest(builder){const previous=musicVideoBuilder;musicVideoBuilder=builder||createMusicAnimation;return()=>{musicVideoBuilder=previous;};}
+export function setMusicTrackRecognizerForTest(recognizer){const previous=musicTrackRecognizer;musicTrackRecognizer=recognizer||recognizeMusic;return()=>{musicTrackRecognizer=previous;};}
 export function setMediaDownloadersForTest(overrides={}){mediaDownloaders={...defaultMediaDownloaders,...overrides};}
 export function setMediaAudioExtractorForTest(extractor){const previous=extractMediaAudio;extractMediaAudio=extractor||extractVideoAudio;return()=>{extractMediaAudio=previous;};}
 function isOwnerMessage(msg){const raw=String(msg.key.remoteJid||'').endsWith('@g.us')?[msg.key.participant,msg.key.participantAlt]:[msg.key.remoteJid,msg.key.participant,msg.key.participantAlt];const ids=raw.map(x=>String(x||'').split('@')[0].split(':')[0].replace(/\D/g,'')).filter(Boolean);return ids.includes(OWNER_NUMBER);}
@@ -61,20 +64,22 @@ if(['play','tt'].includes(name)){
 }
 if(name==='gtmp3'){
  try{
-  let audio=null,title='',artist='',sourceMetadata={};
-  if(arg&&/^https:\/\//i.test(arg)){const downloaded=await mediaDownloaders.audio(validSource(arg));audio=downloaded?.buffer;title=downloaded?.title||'';artist=downloaded?.artist||'';}
-  else if(arg){const parts=arg.split(/\s+[—–-]\s+/);title=parts[0].trim();artist=parts.slice(1).join(' - ').trim();}
+  let audio=null,title='',artist='',sourceMetadata={},titleIsUser=false;
+  if(arg&&/https:\/\//i.test(arg)){const sourceUrl=arg.match(/https:\/\/[^\s<>]+/i)?.[0]?.replace(/[),.;]+$/,'');if(!sourceUrl)throw new Error('URL tidak terbaca. Kirim .gtmp3 <URL TikTok/YouTube>.');const downloaded=await mediaDownloaders.audio(validSource(sourceUrl));audio=downloaded?.buffer;sourceMetadata=downloaded||{};title=downloaded?.track||downloaded?.title||'';artist=downloaded?.artist||'';}
+  else if(arg){const parts=arg.split(/\s+[—–-]\s+/);title=parts[0].trim();artist=parts.slice(1).join(' - ').trim();titleIsUser=Boolean(title);}
   if(!audio){audio=await getMediaBuffer(msg,'audio');const audioNode=mediaNode(msg,'audio');if(audioNode){title=title||audioNode.node.title||audioNode.node.fileName||'';artist=artist||audioNode.node.artist||'';}}
   if(!audio){const video=await getMediaBuffer(msg,'video');if(video){sourceMetadata=probeAudioMetadata(video);audio=await extractVideoAudio(video);}}
-  if(!audio)throw new Error('Balas file audio/video dengan .gtmp3, atau gunakan .gtmp3 <URL lagu YouTube/TikTok>.');
-  const tags=probeAudioMetadata(audio),tagTitle=tags.title||sourceMetadata.title,tagArtist=tags.artist||sourceMetadata.artist;const filename=String(title||'').replace(/^.*[\\/]/,'').replace(/\.(mp3|m4a|aac|wav|ogg|opus|flac|mp4|webm)$/i,'');
-  const meaningful=value=>{const x=String(value||'').trim();return x.length>1&&!/^https?:\/\//i.test(x)&&!/^(unknown|audio|voice message|n\/a|na)$/i.test(x);};
-  title=meaningful(title)?filename:tagTitle||'';artist=artist||tagArtist||'';if(!meaningful(title))title='Musikmu';
-  await sock.sendMessage(jid,{text:'🎵 Sedang membuat animasi bunga yang berganti dan bergerak mengikuti musik. Mencari lirik sinkron bila judul lagu tersedia…'},{quoted:msg});
+  if(!audio)throw new Error('Balas/kirim file audio atau video dengan .gtmp3, atau gunakan .gtmp3 https://vt.tiktok.com/… / URL YouTube. Judul dan artis otomatis jika metadata sumber tersedia.');
+  const tags=probeAudioMetadata(audio),tagTitle=tags.title||sourceMetadata.track||sourceMetadata.title,tagArtist=tags.artist||sourceMetadata.artist;const filename=String(title||'').replace(/^.*[\\/]/,'').replace(/\.(mp3|m4a|aac|wav|ogg|opus|flac|mp4|webm)$/i,'');
+  const meaningful=value=>{const x=String(value||'').trim();return x.length>1&&!/^https?:\/\//i.test(x)&&!/^(unknown|audio|voice message|n\/a|na|original sound|original audio|suara asli|sound asli|musik asli)$/i.test(x);};
+  title=titleIsUser&&meaningful(title)?filename:meaningful(tagTitle)?tagTitle:meaningful(title)?filename:'';artist=artist||tagArtist||'';
+  if(String(process.env.GTMP3_MUSIC_RECOGNITION||'').trim().toLowerCase()==='paid'&&process.env.AUDD_API_TOKEN&&(!meaningful(title)||!meaningful(artist))){try{const recognized=await musicTrackRecognizer(await extractMediaAudio(audio));if(recognized){if(!titleIsUser&&recognized.title)title=recognized.title;if(!artist&&recognized.artist)artist=recognized.artist;sourceMetadata={...sourceMetadata,musicRecognition:recognized.source||'AudD'};}}catch{}}
+  if(!meaningful(title))title='Musikmu';
+  await sock.sendMessage(jid,{text:'🎵 Sedang membuat video seperti referensi: satu bunga cosmos tetap, warnanya dipilih untuk permintaan ini, lalu geraknya mengikuti audio. Mencari judul/artis dari metadata sumber dan lirik sinkron…'},{quoted:msg});
   let lyrics=null;try{if(meaningful(title)&&title!=='Musikmu'){lyrics=await findSyncedLyrics({title,track:title,artist});if(!lyrics&&artist)lyrics=await findSyncedLyrics({title,track:title});}}catch{}
-  if(!lyrics&&process.env.DKEY_API_KEY||!lyrics&&process.env.OPENROUTER_API_KEY){try{await sock.sendMessage(jid,{text:'📝 Lirik cocok belum tersedia; mencoba transkripsi bertimestamp dari audio…'},{quoted:msg});lyrics=await transcribeSyncedLyrics(await extractVideoAudio(audio));}catch{}}
+  if(!lyrics&&String(process.env.GTMP3_TRANSCRIBE_PAID||'').toLowerCase()==='true'&&(process.env.DKEY_API_KEY||process.env.OPENROUTER_API_KEY)){try{await sock.sendMessage(jid,{text:'📝 Lirik cocok belum tersedia; mencoba transkripsi bertimestamp dari audio…'},{quoted:msg});lyrics=await transcribeSyncedLyrics(await extractVideoAudio(audio));}catch{}}
   const result=await musicVideoBuilder(audio,{title,artist,lyrics:lyrics?.lyrics||'',onProgress:text=>sock.sendMessage(jid,{text:`⏳ ${text}`},{quoted:msg}).catch(()=>{})});
-  const hasLyrics=Boolean(lyrics?.lyrics||result.hasLyrics),lyricLabel=lyrics?.source==='transcription'?' Lirik hasil transkripsi AI ditampilkan dengan timestamp (ejaan perlu dicek).':hasLyrics?' Lirik bertimestamp yang cocok tampil sinkron di video.':' Lirik tidak tersedia dari katalog/transkripsi; bot tidak mengarang lirik.';const caption=`🎶 ${result.title||title}\nAnimasi bunga berganti dan bergerak mengikuti musik asli.${lyricLabel}`;
+  const hasLyrics=Boolean(lyrics?.lyrics||result.hasLyrics),lyricLabel=lyrics?.source==='transcription'?' Lirik hasil transkripsi AI ditampilkan dengan timestamp (ejaan perlu dicek).':hasLyrics?' Lirik bertimestamp yang cocok tampil sinkron di video.':' Lirik tidak tersedia dari katalog/transkripsi; bot tidak mengarang lirik.';const caption=`🎶 ${result.title||title}${result.artist||artist?` — ${result.artist||artist}`:''}\nSatu bunga cosmos, warna ${result.flowerColor||'pilihan'} untuk permintaan ini; animasi mengikuti audio. Watermark by ARIA ada di sisi kanan.${lyricLabel}`;
   await sock.sendMessage(jid,{video:result.buffer,mimetype:'video/mp4',caption},{quoted:msg});
   if(lyrics?.lyrics)try{await sock.sendMessage(jid,{document:Buffer.from(lyrics.lyrics),mimetype:'text/plain',fileName:`${String(lyrics.title||title).replace(/[\\/:*?"<>|\r\n]/g,' ').trim().slice(0,80)||'Lirik'}.lrc`,caption:lyrics.source==='transcription'?'Lirik hasil transkripsi otomatis, timestamp perkiraan. Cek ulang ejaan.':`Lirik sinkron — ${lyrics.title}${lyrics.artist?` · ${lyrics.artist}`:''}`},{quoted:msg});}catch{}
  }catch(e){await sock.sendMessage(jid,{text:`Video musik gagal dibuat: ${String(e?.message||'coba lagi').slice(0,300)}`},{quoted:msg});}

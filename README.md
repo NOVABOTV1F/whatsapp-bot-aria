@@ -18,19 +18,17 @@ Menerima URL publik YouTube/TikTok, mengirim video beserta audio dari file yang 
 
 ### `.gtmp3`
 
-Balas audio/video, gunakan `.gtmp3 <URL lagu>` atau `.gtmp3 <judul> - <artis>`. Hasil video 16:9 memakai enam artwork bunga makro (cosmos, tulip, mawar, sunflower, lotus, jasmine) yang berganti silang, bergerak/pulse mengikuti amplitudo musik, memiliki refleksi, judul/artis, progress musik dan watermark `by ARIA`.
+Balas/kirim audio atau video dengan `.gtmp3`, atau kirim `.gtmp3 <URL TikTok/YouTube>` (misalnya URL `vt.tiktok.com`). Satu bunga cosmos yang sama tampil sepanjang video; gerak/pulse mengikuti audio. Warna bunga berubah satu kali per permintaan, bukan berganti spesies/warna-warni di tengah video. Judul dan artis diambil otomatis dari tag audio atau metadata musik platform; watermark `by ARIA` ada di sisi kanan. Jika platform tidak menyertakan nama lagu/artist, hasilnya ditandai tidak diketahui, bot tidak mengarang identitas. Jika metadata hilang, pengenalan audio yang tepat memerlukan layanan fingerprinting musik. Opsional: AudD dapat diaktifkan dengan `GTMP3_MUSIC_RECOGNITION=paid` + `AUDD_API_TOKEN`; jangan aktifkan kecuali siap memakai kuota/biayanya. Mode default tidak memanggil layanan itu.
 
-Lirik katalog LRCLIB hanya dipakai bila judul dan artis cocok persis. Jika tidak ada, bot meminta transkripsi speech-to-text dengan timestamp dari key DKEY atau OpenRouter; baris memakai timestamp segmen yang disediakan model dan perlu pengecekan ejaan, terutama lagu berbahasa daerah. Model default OpenRouter `openai/whisper-large-v3`, DKEY `whisper-1`. Bila provider tidak mengembalikan timestamp/lirik, bot tidak mengarangnya dan video tetap berisi animasi musik tanpa lirik palsu.
+Lirik dicari lebih dulu dari LRCLIB dengan kecocokan judul/artist. Transkripsi timestamp lewat API DKEY/OpenRouter **mati secara default** supaya tidak ada biaya tersembunyi. Jika memang ingin mengaktifkan dan siap menanggung tarif provider, set `GTMP3_TRANSCRIBE_PAID=true`. Timestamp/ejaan model perlu dicek, terutama lagu berbahasa daerah; jika tidak ada hasil, video tetap dibuat tanpa lirik palsu.
 
 ### `.buatvideo` / `.buatkan`
 
-Dengan `OPENROUTER_API_KEY`, `.buatvideo <ide>` memakai OpenRouter Video Generation, model default `google/veo-3.1-lite`, 10 klip vertikal 9:16 720p × 8 detik dengan karakter/aksi 3D, subtitle, dan crossfade. Hasil akhir sekitar 76 detik. DKEY dipakai untuk naskah bila tersedia; key OpenRouter diperlukan untuk klip video AI. Karena tiap render memakai API berbayar, native video hanya dijalankan dari chat pribadi owner; permintaan dari chat lain memakai fallback tanpa menagih job video.
+Default adalah mode hemat/gratis: naskah memakai model OpenRouter `:free` yang tersedia; ilustrasi + gerak kamera/transisi dirender lokal. Hasilnya video cerita 9:16, tetapi **bukan** klip AI-video native, sehingga gerakan karakter tidak setara Veo. Generator gambar gratis dapat mengantre, menolak, atau membatasi permintaan; bila tak tersedia, renderer lokal tetap mencoba membuat MP4.
 
-**Biaya:** pembuatan video ini berbayar. Dengan default di atas, 10 × 8 detik tanpa audio menggunakan tarif rute model yang saat ini tertera sekitar **US$2.40 per video**. Tarif dapat berubah dan model pilihan lain bisa lebih mahal. Cek [harga/model video OpenRouter](https://openrouter.ai/api/v1/videos/models) sebelum mengirim command. `STORY_VIDEO_NATIVE_VIDEO=false` mematikan backend video berbayar. `STORY_VIDEO_VIDEO_MODEL`, `STORY_VIDEO_VIDEO_CLIPS` (6–10), dan `STORY_VIDEO_CLIP_SECONDS` (4/6/8) dapat dikonfigurasi privat.
+Tidak ada cara jujur menjamin layanan internet gratis “tanpa limit dan tanpa error”. Model gratis, TikTok/YouTube, server/FFmpeg, kuota WhatsApp dan ukuran file tetap bisa membatasi. Bot kini memberi fallback/pesan jelas, bukan menjanjikan semua input pasti sukses. DKEY/OpenAI-style paid story model tidak digunakan kecuali `STORY_VIDEO_AI_PROVIDER=dkey`.
 
-Jika video AI ditolak atau gagal, bot beralih ke renderer lokal dengan ilustrasi 3D prosedural dan gerak kamera/transisi supaya tetap menghasilkan MP4; fallback itu bukan generative video dan tidak setara gerak karakter pada model video. Narasi memakai espeak bila tersedia; musik latar opsional melalui `STORY_VIDEO_MUSIC` (path lokal).
-
-Model, key, saldo, wilayah/provider yang didukung, dan CA server memengaruhi hasil. Tes otomatis tidak membuktikan provider akan menerima job live.
+Jika ingin animasi AI video penuh dan siap menanggung biayanya, owner dapat mengatur `STORY_VIDEO_NATIVE_VIDEO=paid` dan `OPENROUTER_API_KEY` di `.env`; ini hanya berjalan dari chat pribadi owner. Default `STORY_VIDEO_NATIVE_VIDEO=free` tidak mengirim job video berbayar. Tarif berubah mengikuti model dan provider, cek harga langsung sebelum opt-in.
 
 ## Fitur lain dan keamanan
 

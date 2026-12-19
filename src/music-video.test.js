@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import sharp from 'sharp';
-import { createMusicAnimation, parseSyncedLyrics, probeAudioMetadata, flowerVariantAt } from './music-video.js';
+import { createMusicAnimation, parseSyncedLyrics, probeAudioMetadata, flowerVariantAt, flowerPaletteAt } from './music-video.js';
 
 function makeWav(seconds=3) {
   const rate=8000, samples=rate*seconds, data=Buffer.alloc(samples*2), header=Buffer.alloc(44+data.length);
@@ -17,7 +17,7 @@ test('music visualizer renders animated flowers, displays timestamped lyrics and
   const dir=await fs.mkdtemp(path.join(os.tmpdir(),'aria-music-test-'));
   try{
     const lrc=`[00:00.00]Bunga mekar di malam\n[00:01.50]Nada bergerak bersama`;const result=await createMusicAnimation(makeWav(),{title:'Lagu Uji',artist:'ARIA',lyrics:lrc,tempRoot:dir});
-    assert.ok(result.buffer.length>1000);assert.equal(result.buffer.subarray(4,8).toString(),'ftyp');assert.equal(result.hasLyrics,true);assert.equal(result.lyrics,lrc);assert.equal(result.fps,15);assert.equal(result.flowerAnimation,true);
+    assert.ok(result.buffer.length>1000);assert.equal(result.buffer.subarray(4,8).toString(),'ftyp');assert.equal(result.hasLyrics,true);assert.equal(result.lyrics,lrc);assert.equal(result.fps,15);assert.equal(result.flowerAnimation,true);assert.equal(result.flowerColor,'AMBER');
     const file=path.join(dir,'result.mp4');await fs.writeFile(file,result.buffer);
     const probe=spawnSync(process.env.FFPROBE_PATH||'ffprobe',['-v','error','-show_entries','format=duration:stream=codec_type,width,height','-of','json',file],{encoding:'utf8'});
     assert.equal(probe.status,0);const data=JSON.parse(probe.stdout);assert.ok(data.streams.some(x=>x.codec_type==='audio'));const video=data.streams.find(x=>x.codec_type==='video');assert.ok(video);assert.equal(video.width,1024);assert.equal(video.height,576);assert.ok(Math.abs(Number(data.format.duration)-3)<0.25);
@@ -30,6 +30,6 @@ test('LRC parser keeps timestamp order, repeated timestamps and ignores metadata
 
 test('audio metadata probe safely returns an empty result for untagged WAV',()=>{const result=probeAudioMetadata(makeWav());assert.equal(result.title,'');assert.equal(result.artist,'');});
 
-test('flower visualizer cycles through different flower species over the music timeline',()=>{assert.equal(flowerVariantAt(0),'COSMOS');assert.equal(flowerVariantAt(8),'TULIP');assert.equal(flowerVariantAt(16),'ROSE');assert.equal(flowerVariantAt(24),'SUNFLOWER');assert.notEqual(flowerVariantAt(0),flowerVariantAt(8));});
+test('one cosmos flower remains throughout the clip while a single color theme cycles by request',()=>{assert.equal(flowerVariantAt(0),'COSMOS');assert.equal(flowerVariantAt(8),'COSMOS');assert.equal(flowerVariantAt(24),'COSMOS');assert.deepEqual([0,1,2,3,4,5].map(i=>flowerPaletteAt(i).name),['AMBER','CORAL','ROSE','MAGENTA','GOLD','AMBER']);assert.notEqual(flowerPaletteAt(0).hueShift,flowerPaletteAt(1).hueShift);});
 
-test('all six photorealistic flower sprites are present with transparent black-keyed edges',async()=>{for(const name of ['cosmos','tulip','rose','sunflower','lotus','jasmine']){const file=new URL(`../assets/gtmp3-flowers/${name}.png`,import.meta.url),image=sharp(await fs.readFile(file)),meta=await image.metadata();assert.equal(meta.width,512,name);assert.equal(meta.height,512,name);assert.equal(meta.channels,4,name);const stats=await image.stats();assert.ok(stats.channels[3].min===0&&stats.channels[3].max===255,name);}});
+test('the only active flower sprite is the reference cosmos, with transparent edges',async()=>{const file=new URL('../assets/gtmp3-flowers/cosmos.png',import.meta.url),image=sharp(await fs.readFile(file)),meta=await image.metadata();assert.equal(meta.width,512);assert.equal(meta.height,512);assert.equal(meta.channels,4);const stats=await image.stats();assert.ok(stats.channels[3].min===0&&stats.channels[3].max===255);});

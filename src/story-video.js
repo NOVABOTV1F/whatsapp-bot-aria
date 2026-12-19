@@ -102,9 +102,10 @@ async function requestDkey(messages){
 }
 async function requestStory(messages){
   if(testHooks.request){const models=await freeModels();return requestJson(models,messages);}
-  const hasDkey=Boolean(String(process.env.DKEY_API_KEY||'').trim()),hasOpenRouter=Boolean(String(process.env.OPENROUTER_API_KEY||'').trim());
-  if(hasDkey){try{return await requestDkey(messages);}catch(error){if(!hasOpenRouter)throw error;}}
+  const hasDkey=Boolean(String(process.env.DKEY_API_KEY||'').trim()),hasOpenRouter=Boolean(String(process.env.OPENROUTER_API_KEY||'').trim()),paidProvider=String(process.env.STORY_VIDEO_AI_PROVIDER||'free').trim().toLowerCase();
+  if(paidProvider==='dkey'&&hasDkey){try{return await requestDkey(messages);}catch(error){if(!hasOpenRouter)throw error;}}
   if(hasOpenRouter){const models=await freeModels();return requestJson(models,messages);}
+  if(paidProvider==='dkey'&&hasDkey)return requestDkey(messages);
   throw new Error('Isi DKEY_API_KEY atau OPENROUTER_API_KEY privat di .env server untuk membuat naskah AI.');
 }
 
@@ -291,7 +292,7 @@ function localFallbackStory(topic){
 export async function createStoryVideo(topic,{durationSeconds=VIDEO_SECONDS,allowVoice=true,allowNativeVideo=false,onProgress=async()=>{},chatId=''}={}){
   const clean=safeString(topic,MAX_TOPIC);if(clean.length<4)throw new Error('Tulis topik cerita minimal 4 karakter.');let story;
   try{story=await generateStory(clean,chatId);}catch(error){story=localFallbackStory(clean);await onProgress(`API naskah tidak tersedia (${safeString(error?.message||'gagal',100)}); cerita lokal disiapkan supaya video tetap jadi.`);}
-  const configuredVideoKey=Boolean(String(process.env.OPENROUTER_API_KEY||'').trim()),nativeRequested=process.env.STORY_VIDEO_NATIVE_VIDEO!=='false';
+  const configuredVideoKey=Boolean(String(process.env.OPENROUTER_API_KEY||'').trim()),nativeRequested=String(process.env.STORY_VIDEO_NATIVE_VIDEO||'').trim().toLowerCase()==='paid';
   const useNativeVideo=nativeRequested&&Boolean(testHooks.generateVideoClip||(allowNativeVideo&&configuredVideoKey&&durationSeconds===VIDEO_SECONDS&&!testHooks.request));
   if(useNativeVideo){
     try{const result=await renderNativeOpenRouterStory(story,{allowVoice,onProgress});result.storyMode=story.source||'ai';return result;}
