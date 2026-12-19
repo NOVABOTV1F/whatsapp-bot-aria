@@ -3,6 +3,7 @@ import path from 'node:path';
 import { randomUUID, createHash } from 'node:crypto';
 import { spawn, spawnSync } from 'node:child_process';
 import sharp from 'sharp';
+import { generateHordeImage } from './free-image.js';
 
 const API='https://openrouter.ai/api/v1';
 const ROOT=path.resolve(process.env.STORY_VIDEO_DATA_DIR||'data/story-videos');
@@ -25,13 +26,10 @@ export function parseStoryDocument(content){
   let story;try{story=JSON.parse(raw.slice(start,end+1));}catch{throw new Error('Format naskah AI belum lengkap.');}
   const title=safeString(story.title,90),scenes=Array.isArray(story.scenes)?story.scenes:[];
   if(!title||scenes.length<5||scenes.length>8)throw new Error('Naskah AI tidak memiliki jumlah adegan yang sesuai.');
-  const clean=scenes.map((s,i)=>({
-    caption:safeString(s?.caption,120),
-    narration:safeString(s?.narration,850),
-    visual:safeString(s?.visual,110)
-  }));
+  const clean=scenes.map(s=>({caption:safeString(s?.caption,120),narration:safeString(s?.narration,850),visual:safeString(s?.visual,260),motion:safeString(s?.motion,100)}));
+  const characterGuide=safeString(story.characterGuide,360);
   if(clean.some(s=>s.caption.length<3||s.narration.split(/\s+/).filter(Boolean).length<10||!s.visual))throw new Error('Beberapa adegan AI belum lengkap.');
-  return{title,scenes:clean};
+  return{title,characterGuide,scenes:clean};
 }
 
 async function freeModels(){
@@ -67,7 +65,7 @@ async function requestJson(modelList,messages){
   return{content:text,finish,model:served};
 }
 
-function storyPrompt(topic){return `Tulis naskah video cerita pendek berbahasa Indonesia untuk topik: ${JSON.stringify(topic)}. Hasilkan tepat 6 adegan untuk video vertikal 9:16 berdurasi sekitar 2 menit. Setiap adegan harus memiliki: caption singkat (maksimal 12 kata), narration (sekitar 35-45 kata, bahasa natural dan menyambung), visual (deskripsi ilustrasi sederhana, maksimal 15 kata). Buat alur lengkap dengan pembuka, konflik, puncak, dan penutup. Hanya keluarkan JSON valid tanpa markdown dengan bentuk {"title":"judul","scenes":[{"caption":"...","narration":"...","visual":"..."}]} . Jangan menambahkan keterangan di luar JSON.`;}
+function storyPrompt(topic){return `Tulis naskah video cerita pendek berbahasa Indonesia untuk topik: ${JSON.stringify(topic)}. Hasilkan tepat 6 adegan untuk video vertikal 9:16 sekitar 2 menit. Setiap adegan berisi caption (maks. 9 kata), narration (35-45 kata, natural dan berkesinambungan), visual (deskripsi frame 1-2 kalimat dengan latar, aksi, ekspresi tokoh, pencahayaan, maksimal 35 kata), dan motion (gerak tokoh/kamera yang sederhana, maksimal 12 kata). Sertakan characterGuide 1-2 kalimat yang menetapkan rupa, usia dewasa bila manusia, pakaian dan ciri tokoh utama agar sama di seluruh adegan. Alur lengkap pembuka-konflik-puncak-penutup. JSON saja: {"title":"...","characterGuide":"...","scenes":[{"caption":"...","narration":"...","visual":"...","motion":"..."}]}. Jangan keluarkan markdown/keterangan.`;}
 const SYSTEM='Kamu penulis cerita berbahasa Indonesia. Ikuti skema JSON dengan tepat. Isi cerita aman untuk semua umur, tidak memuat instruksi tindakan berbahaya.';
 
 async function generateStory(topic,chatId=''){
@@ -77,8 +75,7 @@ async function generateStory(topic,chatId=''){
   let partial=saved.hash===hash?String(saved.partial||''):'';
   for(let part=0;part<4;part++){
     const userPrompt=partial?`PERMINTAAN ASLI:\n${prompt}\n\nLanjutkan tepat setelah karakter terakhir output JSON yang belum lengkap ini. Jangan mengulang atau mengubah bagian sebelumnya. Akhiri JSON valid.\n\nOUTPUT SEBELUMNYA:\n${partial.slice(-24000)}\n\nLanjutkan sekarang.`:prompt;
-    const result=await requestJson(models,[{role:'system',content:SYSTEM},{role:'user',content:userPrompt}]);
-    partial+=result.content;
+    const result=await requestJson(models,[{role:'system',content:SYSTEM},{role:'user',content:userPrompt}]);partial+=result.content;
     try{const story=parseStoryDocument(partial);await fs.rm(resumePath,{force:true});return story;}catch(e){
       await writePrivate(resumePath,JSON.stringify({hash,partial:partial.slice(-30000),updatedAt:new Date().toISOString()}));
       if(part===3)throw new Error('Naskah belum selesai setelah beberapa sambungan. Ulangi perintah yang sama untuk melanjutkan.');
@@ -88,49 +85,61 @@ async function generateStory(topic,chatId=''){
   throw new Error('Naskah cerita belum selesai.');
 }
 
-function createSceneSvg(story,scene,index,total){
-  const palettes=[['#09203f','#537895','#f3c969'],['#1f1c2c','#928dab','#ffb86c'],['#0f2027','#2c5364','#91eae4'],['#42275a','#734b6d','#ffb199'],['#134e5e','#71b280','#fff1a8'],['#232526','#414345','#ffe259']];
-  const [a,b,accent]=palettes[index%palettes.length],caption=wrap(scene.caption,24,3).map((line,i)=>`<tspan x="288" dy="${i?38:0}">${xml(line)}</tspan>`).join(''),visual=xml(scene.visual.slice(0,75)),title=xml(story.title.slice(0,70));
-  const stars=Array.from({length:18},(_,i)=>{const x=(i*97+41)%540+18,y=(i*137+83)%570+20,r=(i%3)+1;return`<circle cx="${x}" cy="${y}" r="${r}" fill="#ffffff" opacity="${i%2?.28:.5}"/>`;}).join('');
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="576" height="1024" viewBox="0 0 576 1024"><defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient><linearGradient id="glow" x1="0" y1="0" x2="0" y2="1"><stop stop-color="${accent}" stop-opacity=".52"/><stop offset="1" stop-color="${accent}" stop-opacity="0"/></linearGradient></defs><rect width="576" height="1024" fill="url(#bg)"/>${stars}<circle cx="432" cy="244" r="116" fill="url(#glow)"/><circle cx="432" cy="244" r="46" fill="${accent}" opacity=".9"/><path d="M0 620 Q130 510 270 640 T576 590 V1024 H0Z" fill="#071521" opacity=".48"/><path d="M0 732 Q170 610 320 735 T576 670 V1024 H0Z" fill="#050d16" opacity=".58"/><circle cx="288" cy="510" r="46" fill="${accent}" opacity=".92"/><path d="M203 700 Q215 575 288 564 Q361 575 373 700Z" fill="#102a43" stroke="${accent}" stroke-width="7" opacity=".94"/><path d="M235 670 Q190 735 181 812 M341 670 Q386 735 395 812" stroke="${accent}" stroke-width="18" stroke-linecap="round" opacity=".9"/><rect x="35" y="48" width="506" height="64" rx="30" fill="#000000" opacity=".22"/><text x="288" y="88" text-anchor="middle" fill="#ffffff" font-family="sans-serif" font-size="21" font-weight="700">${title}</text><text x="288" y="163" text-anchor="middle" fill="${accent}" font-family="sans-serif" font-size="18" font-weight="600">ADEGAN ${index+1} / ${total}</text><text x="288" y="815" text-anchor="middle" fill="#ffffff" font-family="sans-serif" font-size="30" font-weight="800" stroke="#10202f" stroke-width="2" paint-order="stroke">${caption}</text><rect x="42" y="908" width="492" height="67" rx="22" fill="#000000" opacity=".34"/><text x="288" y="948" text-anchor="middle" fill="#ffffff" font-family="sans-serif" font-size="17">${visual}</text></svg>`;
+function createOverlaySvg(story,scene,index,total){
+  const title=xml(story.title.slice(0,62)),caption=wrap(scene.caption,30,2).map((line,i)=>`<tspan x="288" dy="${i?42:0}">${xml(line)}</tspan>`).join('');
+  const progress=Array.from({length:total},(_,i)=>`<rect x="${34+i*(508/total)}" y="132" width="${508/total-5}" height="4" rx="2" fill="${i<=index?'#fff2cf':'#ffffff'}" opacity="${i<=index?'.96':'.42'}"/>`).join('');
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="576" height="1024" viewBox="0 0 576 1024"><defs><linearGradient id="shade" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#050914" stop-opacity=".72"/><stop offset=".18" stop-color="#050914" stop-opacity="0"/><stop offset=".58" stop-color="#050914" stop-opacity="0"/><stop offset="1" stop-color="#050914" stop-opacity=".88"/></linearGradient></defs><rect width="576" height="1024" fill="url(#shade)"/><text x="288" y="86" text-anchor="middle" fill="#ffffff" font-family="sans-serif" font-size="23" font-weight="700" stroke="#07111f" stroke-width="4" paint-order="stroke">${title}</text>${progress}<rect x="34" y="818" width="508" height="150" rx="28" fill="#07111f" opacity=".60"/><text x="288" y="879" text-anchor="middle" fill="#fffaf0" font-family="sans-serif" font-size="31" font-weight="800" stroke="#07111f" stroke-width="5" paint-order="stroke">${caption}</text><text x="288" y="931" text-anchor="middle" fill="#f6dfb0" font-family="sans-serif" font-size="17" font-weight="600" letter-spacing="2">ADEGAN ${String(index+1).padStart(2,'0')}  /  ${String(total).padStart(2,'0')}</text></svg>`;
+}
+function imagePrompt(story,scene,index){
+  const anchor=safeString(story.characterGuide,300)||'Gunakan tokoh utama yang sama persis di seluruh adegan.';
+  const style=safeString(process.env.STORY_VIDEO_ART_STYLE||'cinematic 2D animated feature film, beautifully hand-painted storybook backgrounds, expressive adult characters, refined clean linework, dramatic warm cinematic lighting, rich detailed environment, consistent character design, professional animation keyframe',260);
+  return `${style}. Portrait 2:3 composition for a vertical animated short. Scene ${index+1} of the same story titled “${safeString(story.title,80)}”. Keep the lead character visually identical: ${anchor}. Scene action and environment: ${safeString(scene.visual,230)}. Show a clear expressive pose and cinematic depth, foreground/midground/background, nuanced color grading. Motion cue for the eventual camera move: ${safeString(scene.motion||'gentle cinematic camera drift',70)}. One clean animation keyframe, no text, no letters, no watermark, no collage, no extra limbs.`.slice(0,1000);
+}
+async function generateSceneArt(story,dir,onProgress=async()=>{}){
+  const images=new Array(story.scenes.length);let cursor=0,completed=0;
+  const worker=async()=>{while(true){const index=cursor++;if(index>=story.scenes.length)return;const prompt=imagePrompt(story,story.scenes[index],index);let result;if(index===0)await onProgress(`Membuat ${story.scenes.length} ilustrasi animasi AI gratis.`);
+    try{result=testHooks.generateImage?await testHooks.generateImage(prompt,{index,scene:story.scenes[index]}):await generateHordeImage(prompt,{maxWaitMs:180000,width:512,height:768});}
+    catch(error){throw new Error(`Ilustrasi AI gratis untuk adegan ${index+1} gagal: ${String(error?.message||'coba lagi nanti').slice(0,140)}. Tidak dirender sebagai animasi sederhana.`);}
+    if(!result?.buffer||!Buffer.isBuffer(result.buffer))throw new Error(`Ilustrasi AI adegan ${index+1} tidak valid.`);
+    const target=path.join(dir,`art-${String(index).padStart(2,'0')}.png`);
+    try{await sharp(result.buffer,{failOn:'error'}).rotate().resize(576,1024,{fit:'cover',position:'attention'}).png({compressionLevel:8}).toFile(target);}catch{throw new Error(`Gambar AI adegan ${index+1} tidak dapat diproses.`);}
+    images[index]=target;completed++;if(completed===2||completed===story.scenes.length)await onProgress(`Ilustrasi animasi ${completed}/${story.scenes.length} selesai.`);
+  }};
+  const settled=await Promise.allSettled(Array.from({length:Math.min(2,story.scenes.length)},()=>worker()));const failed=settled.find(x=>x.status==='rejected');if(failed)throw failed.reason;return images;
+}
+async function composeSceneFrame(story,scene,index,total,artPath,output){
+  const overlay=Buffer.from(createOverlaySvg(story,scene,index,total));await sharp(artPath).composite([{input:overlay}]).png({compressionLevel:8}).toFile(output);
 }
 
 function run(binary,args,timeout=120000){return new Promise((resolve,reject)=>{const child=spawn(binary,args,{stdio:['ignore','ignore','pipe']});let stderr='';child.stderr.on('data',chunk=>{stderr=(stderr+chunk.toString()).slice(-3000);});const timer=setTimeout(()=>{child.kill('SIGKILL');reject(new Error('Render video timeout.'));},timeout);child.once('error',()=>{clearTimeout(timer);reject(new Error(binary.includes('ffmpeg')?'FFmpeg tidak tersedia di server.':'Sintesis suara gagal.'));});child.once('close',code=>{clearTimeout(timer);code===0?resolve():reject(new Error(binary.includes('ffmpeg')?'FFmpeg gagal merender video.':'Suara narasi tidak tersedia.'));});});}
 function quoteConcat(file){return `'${file.replace(/'/g,"'\\''")}'`;}
 async function synthesize(narration,dir){
-  const binaries=['espeak-ng','espeak'];
-  for(const binary of binaries){if(spawnSync(binary,['--version'],{stdio:'ignore',timeout:3000}).error)continue;const output=path.join(dir,'narration.wav');try{await run(binary,['-v','id','-s','148','-w',output,narration],45000);const stat=await fs.stat(output);if(stat.size>44)return output;}catch{}await fs.rm(output,{force:true}).catch(()=>{});}
-  return null;
+  const binaries=['espeak-ng','espeak'];for(const binary of binaries){if(spawnSync(binary,['--version'],{stdio:'ignore',timeout:3000}).error)continue;const output=path.join(dir,'narration.wav');try{await run(binary,['-v','id','-s','148','-w',output,narration],45000);const stat=await fs.stat(output);if(stat.size>44)return output;}catch{}await fs.rm(output,{force:true}).catch(()=>{});}return null;
 }
 
-export async function renderStoryVideo(story,{durationSeconds=VIDEO_SECONDS,allowVoice=true}={}){
+export async function renderStoryVideo(story,{durationSeconds=VIDEO_SECONDS,allowVoice=true,onProgress=async()=>{}}={}){
   const duration=Number(durationSeconds);if(!Number.isFinite(duration)||duration<2||duration>180)throw new Error('Durasi video harus 2–180 detik.');
-  await fs.mkdir(ROOT,{recursive:true,mode:0o700});await fs.chmod(ROOT,0o700).catch(()=>{});const dir=path.join(ROOT,randomUUID());await fs.mkdir(dir,{mode:0o700});const clips=[];let output;
+  await fs.mkdir(ROOT,{recursive:true,mode:0o700});await fs.chmod(ROOT,0o700).catch(()=>{});const dir=path.join(ROOT,randomUUID());await fs.mkdir(dir,{mode:0o700});const clips=[];
   try{
+    const art=await generateSceneArt(story,dir,onProgress),transition=0.7,rawDuration=duration+transition*(story.scenes.length-1);
     const weights=story.scenes.map(s=>Math.max(1,s.narration.split(/\s+/).length)),sum=weights.reduce((a,b)=>a+b,0);let assigned=0,cumulative=0;
     for(let i=0;i<story.scenes.length;i++){
-      const scene=story.scenes[i],png=path.join(dir,`scene-${String(i).padStart(2,'0')}.png`),clip=path.join(dir,`clip-${String(i).padStart(2,'0')}.mp4`);
-      await sharp(Buffer.from(createSceneSvg(story,scene,i,story.scenes.length))).png().toFile(png);
-      cumulative+=weights[i];const target=i===story.scenes.length-1?duration:Math.round(duration*cumulative/sum),seconds=Math.max(1,target-assigned);assigned+=seconds;
-      await run(process.env.FFMPEG_PATH||'ffmpeg',['-hide_banner','-loglevel','error','-y','-loop','1','-framerate','12','-i',png,'-t',String(seconds),'-vf',"zoompan=z='min(zoom+0.0003,1.04)':d=1:s=576x1024:fps=12,format=yuv420p",'-r','12','-an','-c:v','libx264','-preset','ultrafast','-crf','32','-movflags','+faststart',clip],90000);
-      clips.push(clip);
+      const scene=story.scenes[i],frame=path.join(dir,`scene-${String(i).padStart(2,'0')}.png`),clip=path.join(dir,`clip-${String(i).padStart(2,'0')}.mp4`);await composeSceneFrame(story,scene,i,story.scenes.length,art[i],frame);
+      cumulative+=weights[i];const target=i===story.scenes.length-1?rawDuration:Math.round(rawDuration*cumulative/sum),seconds=Math.max(1,target-assigned);assigned+=seconds;const frames=seconds*24;
+      await run(process.env.FFMPEG_PATH||'ffmpeg',['-hide_banner','-loglevel','error','-y','-loop','1','-framerate','24','-i',frame,'-t',String(seconds),'-vf',`zoompan=z='min(1+0.10*on/${frames},1.10)':x='iw/2-(iw/zoom/2)+sin(on/53)*8':y='ih/2-(ih/zoom/2)+cos(on/67)*11':d=1:s=576x1024:fps=24,format=yuv420p`,'-r','24','-an','-c:v','libx264','-preset','veryfast','-crf','25','-movflags','+faststart',clip],120000);clips.push({path:clip,seconds});
     }
-    const concat=path.join(dir,'clips.txt');await writePrivate(concat,clips.map(f=>`file ${quoteConcat(f)}`).join('\n')+'\n');
-    const silent=path.join(dir,'silent.mp4');await run(process.env.FFMPEG_PATH||'ffmpeg',['-hide_banner','-loglevel','error','-y','-f','concat','-safe','0','-i',concat,'-c:v','copy','-an','-movflags','+faststart',silent],90000);
-    const voice=allowVoice?await synthesize(story.scenes.map(s=>s.narration).join('. '),dir):null;output=path.join(dir,'story.mp4');
-    const musicPath=String(process.env.STORY_VIDEO_MUSIC||'').trim()?path.resolve(process.env.STORY_VIDEO_MUSIC.trim()):'';
+    await onProgress('Gerak kamera dan transisi adegan sedang dirender.');const silent=path.join(dir,'silent.mp4'),filter=[];let previous='[0:v]',elapsed=0;
+    for(let i=1;i<clips.length;i++){elapsed+=clips[i-1].seconds;const label=`[xf${i}]`,offset=(elapsed-transition*i).toFixed(3);filter.push(`${previous}[${i}:v]xfade=transition=fade:duration=${transition}:offset=${offset}${label}`);previous=label;}filter.push(`${previous}format=yuv420p[vout]`);
+    await run(process.env.FFMPEG_PATH||'ffmpeg',['-hide_banner','-loglevel','error','-y',...clips.flatMap(x=>['-i',x.path]),'-filter_complex',filter.join(';'),'-map','[vout]','-an','-c:v','libx264','-preset','veryfast','-crf','25','-r','24','-movflags','+faststart',silent],180000);
+    const voice=allowVoice?await synthesize(story.scenes.map(s=>s.narration).join('. '),dir):null,output=path.join(dir,'story.mp4');const musicPath=String(process.env.STORY_VIDEO_MUSIC||'').trim()?path.resolve(process.env.STORY_VIDEO_MUSIC.trim()):'';
     if(musicPath){let stat;try{stat=await fs.stat(musicPath);}catch{throw new Error('File musik STORY_VIDEO_MUSIC tidak ditemukan.');}if(!stat.isFile()||stat.size>40*1024*1024)throw new Error('File musik harus berupa file biasa dan maksimal 40 MB.');}
-    if(voice&&musicPath){await run(process.env.FFMPEG_PATH||'ffmpeg',['-hide_banner','-loglevel','error','-y','-i',silent,'-i',voice,'-stream_loop','-1','-i',musicPath,'-filter_complex','[1:a]volume=1.0[v];[2:a]volume=0.16[m];[v][m]amix=inputs=2:duration=longest:dropout_transition=2[a]','-map','0:v:0','-map','[a]','-c:v','copy','-t',String(duration),'-c:a','aac','-b:a','112k','-movflags','+faststart',output],90000);}
-    else if(voice){await run(process.env.FFMPEG_PATH||'ffmpeg',['-hide_banner','-loglevel','error','-y','-i',silent,'-i',voice,'-map','0:v:0','-map','1:a:0','-c:v','copy','-af','apad','-t',String(duration),'-c:a','aac','-b:a','96k','-movflags','+faststart',output],90000);}
-    else if(musicPath){await run(process.env.FFMPEG_PATH||'ffmpeg',['-hide_banner','-loglevel','error','-y','-i',silent,'-stream_loop','-1','-i',musicPath,'-map','0:v:0','-map','1:a:0','-c:v','copy','-t',String(duration),'-c:a','aac','-b:a','96k','-movflags','+faststart',output],90000);}
-    else await fs.rename(silent,output);
-    const result=await fs.readFile(output);if(!result.length||result.length>MAX_VIDEO_BYTES)throw new Error('Video hasil melewati batas 40 MB; coba topik lebih singkat.');
-    return{buffer:result,hasVoice:Boolean(voice),hasMusic:Boolean(musicPath),duration,title:story.title};
+    if(voice&&musicPath)await run(process.env.FFMPEG_PATH||'ffmpeg',['-hide_banner','-loglevel','error','-y','-i',silent,'-i',voice,'-stream_loop','-1','-i',musicPath,'-filter_complex','[1:a]volume=1.0[v];[2:a]volume=0.16[m];[v][m]amix=inputs=2:duration=longest:dropout_transition=2[a]','-map','0:v:0','-map','[a]','-c:v','copy','-t',String(duration),'-c:a','aac','-b:a','112k','-movflags','+faststart',output],90000);
+    else if(voice)await run(process.env.FFMPEG_PATH||'ffmpeg',['-hide_banner','-loglevel','error','-y','-i',silent,'-i',voice,'-map','0:v:0','-map','1:a:0','-c:v','copy','-af','apad','-t',String(duration),'-c:a','aac','-b:a','96k','-movflags','+faststart',output],90000);
+    else if(musicPath)await run(process.env.FFMPEG_PATH||'ffmpeg',['-hide_banner','-loglevel','error','-y','-i',silent,'-stream_loop','-1','-i',musicPath,'-map','0:v:0','-map','1:a:0','-c:v','copy','-t',String(duration),'-c:a','aac','-b:a','96k','-movflags','+faststart',output],90000);else await fs.rename(silent,output);
+    const result=await fs.readFile(output);if(!result.length||result.length>MAX_VIDEO_BYTES)throw new Error('Video hasil melewati batas 40 MB; coba topik lebih singkat.');await onProgress('Animasi selesai, sedang mengirim MP4.');
+    return{buffer:result,hasVoice:Boolean(voice),hasMusic:Boolean(musicPath),duration,title:story.title,illustration:'AI Horde free'};
   }finally{await fs.rm(dir,{recursive:true,force:true}).catch(()=>{});}
 }
-
 export async function createStoryVideo(topic,{durationSeconds=VIDEO_SECONDS,allowVoice=true,onProgress=async()=>{},chatId=''}={}){
-  const clean=safeString(topic,MAX_TOPIC);if(clean.length<4)throw new Error('Tulis topik cerita minimal 4 karakter.');
-  const story=await generateStory(clean,chatId);await onProgress('Naskah selesai, sedang merender video vertikal.');
-  return renderStoryVideo(story,{durationSeconds,allowVoice});
+  const clean=safeString(topic,MAX_TOPIC);if(clean.length<4)throw new Error('Tulis topik cerita minimal 4 karakter.');const story=await generateStory(clean,chatId);await onProgress('Naskah selesai, menyiapkan ilustrasi AI tiap adegan.');return renderStoryVideo(story,{durationSeconds,allowVoice,onProgress});
 }
