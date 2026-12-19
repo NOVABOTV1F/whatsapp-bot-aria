@@ -18,7 +18,7 @@ export function loadEnvFile({ path = '.env', encoding = 'utf8', target = process
   const values = dotenv.parse(normalizeEnvText(source));
   const loaded = [];
   for (const [key, value] of Object.entries(values)) {
-    if (override || target[key] === undefined) {
+    if (override || target[key] === undefined || String(target[key]).trim() === '') {
       target[key] = value;
       loaded.push(key);
     }

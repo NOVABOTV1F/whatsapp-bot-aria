@@ -13,13 +13,17 @@ test('normalizes invisible direction marks before dotenv variable names', () => 
 test('loads marked .env keys without overriding real process environment', async () => {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'aria-env-'));
   const envFile = path.join(dir, '.env');
-  const target = { BOT_NAME: 'host-value' };
+  const target = { BOT_NAME: 'host-value', OPENROUTER_API_KEY: '   ' };
   try {
     await fs.writeFile(envFile, '\u200eOPENROUTER_API_KEY=local-test-value\n\u200eBOT_NAME=file-value\n');
     const loaded = loadEnvFile({ path: envFile, target });
     assert.deepEqual(loaded, ['OPENROUTER_API_KEY']);
     assert.equal(target.OPENROUTER_API_KEY, 'local-test-value');
     assert.equal(target.BOT_NAME, 'host-value');
+    target.DKEY_API_KEY = 'host-key';
+    await fs.appendFile(envFile, 'DKEY_API_KEY=file-key\n');
+    loadEnvFile({ path: envFile, target });
+    assert.equal(target.DKEY_API_KEY, 'host-key');
     loadEnvFile({ path: envFile, target, override: true });
     assert.equal(target.BOT_NAME, 'file-value');
   } finally {
