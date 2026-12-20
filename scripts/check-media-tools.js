@@ -22,13 +22,16 @@ let failed = false;
 failed ||= !check('yt-dlp', [[process.env.YT_DLP_PATH || bundled], ['yt-dlp']], true);
 failed ||= !check('FFmpeg', [[process.env.FFMPEG_PATH || 'ffmpeg', ['-version']]], true);
 failed ||= !check('FFprobe', [[process.env.FFPROBE_PATH || 'ffprobe', ['-version']]], true);
-check('TTS lokal (narasi cerita)', [['espeak-ng'], ['espeak']], false);
+let hasTts = false;
+try { await import('node-edge-tts'); console.log('OK  TTS online: node-edge-tts terpasang (voice Indonesia tanpa API key).'); hasTts = true; } catch {}
+if (!hasTts) hasTts = check('TTS lokal (narasi cerita)', [['espeak-ng'], ['espeak']], false);
+if (!hasTts) { console.log('MISSING TTS: video cerita tidak akan dikirim tanpa suara. Pasang node-edge-tts lewat npm ci atau espeak-ng.'); failed = true; }
 const caPaths = [process.env.SSL_CERT_FILE, process.env.CURL_CA_BUNDLE, process.env.REQUESTS_CA_BUNDLE, '/etc/ssl/certs/ca-certificates.crt', '/etc/pki/tls/certs/ca-bundle.crt'].filter(Boolean);
 const ca = caPaths.find(p => { try { return fs.statSync(p).isFile() && fs.accessSync(p, fs.constants.R_OK) === undefined; } catch { return false; } });
 if (ca) console.log(`OK  CA certificate bundle: ${ca}`);
 else { console.log('MISSING CA certificate bundle: pasang ca-certificates agar HTTPS tetap diverifikasi.'); failed = true; }
 if (failed) {
-  console.log('Debian/Ubuntu (butuh root): apt-get update && apt-get install -y ca-certificates ffmpeg espeak-ng');
+  console.log('Debian/Ubuntu (butuh root, jika memilih TTS lokal): apt-get update && apt-get install -y ca-certificates ffmpeg espeak-ng');
   console.log('npm ci memasang dependensi Node.js dan yt-dlp, bukan paket sistem.');
   process.exitCode = 1;
 }
