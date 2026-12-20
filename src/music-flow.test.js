@@ -44,7 +44,7 @@ test('play reports no lirik when no synchronized match exists', async () => {
  } finally { globalThis.fetch=old; setMediaDownloadersForTest(); }
 });
 
-test('ig and fb downloader aliases target their named public platforms and send large MP4 as a document', async () => {
+test('ig and fb downloader aliases target their named public platforms and send large media as video first', async () => {
  const sent=[],platforms=[],oldFetch=globalThis.fetch,restoreExtractor=setMediaAudioExtractorForTest(async()=>Buffer.from('same-media-audio'));
  setMediaDownloadersForTest({video:async(_url,platform)=>{platforms.push(platform);return{buffer:Buffer.from('mp4'),size:65*1024*1024,mime:'video/mp4',title:`${platform} clip`,artist:'Uploader'};}});
  globalThis.fetch=async()=>new Response('[]',{status:200});
@@ -53,7 +53,7 @@ test('ig and fb downloader aliases target their named public platforms and send 
   await send(sock,'.ig https://www.instagram.com/reel/123/');
   await send(sock,'.fb https://www.facebook.com/watch?v=456');
   assert.deepEqual(platforms,['ig','fb']);
-  assert.equal(sent.filter(([,content])=>content.document&&content.mimetype==='video/mp4').length,2);
+  assert.equal(sent.filter(([,content])=>content.video&&content.mimetype==='video/mp4').length,2);assert.equal(sent.filter(([,content])=>content.document&&content.mimetype==='video/mp4').length,0);
   assert.ok(sent.some(([,content])=>content.audio?.toString()==='same-media-audio'));
   assert.ok(sent.some(([,content])=>/Lirik sinkron gratis tidak ditemukan/.test(content.text||'')));
  }finally{globalThis.fetch=oldFetch;restoreExtractor();setMediaDownloadersForTest();}

@@ -56,8 +56,13 @@ if(['play','tt','ig','fb'].includes(name)){
   const metadata={title:video.track||video.title||'Video',artist:video.artist,track:video.track};
   const byteSize=Number(video.size||video.buffer?.length||0),largeVideo=byteSize>64*1024*1024;
   const upload=media=>media?.path?{stream:createReadStream(media.path)}:media.buffer;
-  const videoCaption=`${metadata.title}${metadata.artist?` — ${metadata.artist}`:''}\nAudio asli tetap menyatu di video. Batas unduhan: 300 MB.${largeVideo?' File besar dikirim sebagai dokumen MP4 agar tetap utuh.':''}`;
-  await sock.sendMessage(jid,largeVideo?{document:upload(video),mimetype:'video/mp4',fileName:`${String(metadata.title).replace(/[\\/:*?"<>|\r\n]/g,' ').trim().slice(0,80)||'video'}.mp4`,caption:videoCaption}:{video:upload(video),mimetype:video.mime||'video/mp4',caption:videoCaption},{quoted:msg});
+  const videoCaption=`${metadata.title}${metadata.artist?` — ${metadata.artist}`:''}\nAudio asli tetap menyatu di video. Batas unduhan: 300 MB.`;
+  try{
+   await sock.sendMessage(jid,{video:upload(video),mimetype:video.mime||'video/mp4',caption:videoCaption},{quoted:msg});
+  }catch(inlineError){
+   if(!largeVideo)throw inlineError;
+   await sock.sendMessage(jid,{document:upload(video),mimetype:'video/mp4',fileName:`${String(metadata.title).replace(/[\\/:*?"<>|\r\n]/g,' ').trim().slice(0,80)||'video'}.mp4`,caption:`${videoCaption} WhatsApp menolak pratinjau video besar; dikirim sebagai berkas agar unduhan tidak hilang.`},{quoted:msg});
+  }
   let audio=null;
   try{
    audio=video.path?await extractDownloadedAudio(video.path):{buffer:await extractMediaAudio(video.buffer),mime:'audio/mpeg'};
