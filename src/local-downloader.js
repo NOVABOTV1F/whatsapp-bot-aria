@@ -43,6 +43,27 @@ function runExecFile(file, args, options) {
     else resolve({ stdout, stderr });
   }));
 }
+const CERTIFICATE_ERROR = /CERTIFICATE_VERIFY_FAILED|certificate verify failed|unable to get local issuer certificate|self.signed certificate in certificate chain/i;
+async function runYtDlp(file, args, options) {
+  try { return await runExecFile(file, args, options); }
+  catch (systemCaError) {
+    const compatIndex = args.findIndex((arg, index) => arg === '--compat-options' && String(args[index + 1] || '').split(',').includes('no-certifi'));
+    if (compatIndex < 0 || !CERTIFICATE_ERROR.test(String(systemCaError.stderr || systemCaError.message || ''))) throw systemCaError;
+    const retryArgs = args.filter((_, index) => index !== compatIndex && index !== compatIndex + 1);
+    // Retry with yt-dlp's bundled certifi roots. TLS verification stays enabled; do not
+    // carry a broken custom CA override into this independent trust-store attempt.
+    const retryEnv = { ...process.env };
+    for (const key of ['SSL_CERT_FILE', 'REQUESTS_CA_BUNDLE', 'CURL_CA_BUNDLE']) delete retryEnv[key];
+    try {
+      const result = await runExecFile(file, retryArgs, { ...options, env: retryEnv });
+      console.warn('yt-dlp: CA sistem gagal; unduhan berhasil setelah retry dengan certifi bawaan (TLS tetap diverifikasi).');
+      return result;
+    } catch (certifiError) {
+      certifiError.stderr = `${String(systemCaError.stderr || systemCaError.message || '')}\n[retry certifi, verifikasi TLS aktif]\n${String(certifiError.stderr || certifiError.message || '')}`;
+      throw certifiError;
+    }
+  }
+}
 function ensureInside(dir, file) {
   const resolved = path.resolve(file);
   if (!resolved.startsWith(`${path.resolve(dir)}${path.sep}`)) throw new Error('Lokasi hasil unduhan tidak valid.');
@@ -71,7 +92,7 @@ function translateError(error) {
   if (/HTTP Error 403|Forbidden|HTTP Error 429/i.test(detail)) return new Error('Situs sumber menolak unduhan (HTTP 403/429), atau mewajibkan login. Hanya media publik yang bisa diakses tanpa cookie.');
   if (/ffmpeg.*not found|ffmpeg.*not installed|ffmpeg is not installed/i.test(detail)) return new Error('FFmpeg belum tersedia. Pasang FFmpeg di server atau set FFMPEG_PATH.');
   if (/Sign in to confirm|login required|age.restricted|members.only|private video/i.test(detail)) return new Error('Konten ini privat, meminta login, atau dibatasi usia/wilayah. Bot hanya mengambil media publik tanpa cookie akun.');
-  if (/CERTIFICATE_VERIFY_FAILED|certificate verify failed|unable to get local issuer certificate/i.test(detail)) return new Error('Sertifikat HTTPS server tidak valid/tidak lengkap. Pasang atau perbarui ca-certificates; verifikasi TLS tidak dimatikan.');
+  if (CERTIFICATE_ERROR.test(detail)) return new Error('HTTPS gagal diverifikasi oleh CA sistem dan certifi bawaan. Perbarui ca-certificates di server (Debian/Ubuntu: apt-get update && apt-get install --reinstall -y ca-certificates && update-ca-certificates; Alpine: apk add --no-cache ca-certificates && update-ca-certificates). Verifikasi TLS tetap aktif.');
   if (/maximum file size|file is larger than|max-filesize|filesize.*exceed/i.test(detail)) return new Error('Media melebihi batas 300 MB.');
   const safe = detail.replace(/https?:\/\/\S+/g, '[URL]').replace(/[\r\n\t]+/g, ' ').trim().slice(-220);
   return new Error(`Unduhan yt-dlp gagal${safe ? `: ${safe}` : ''}`);
@@ -95,7 +116,7 @@ async function download(rawUrl, audio, platform) {
   else args.push('-f', 'bv*+ba/b', '--merge-output-format', 'mp4', '--recode-video', 'mp4');
   args.push(source);
   try {
-    await runExecFile(await ytDlpBinary(), args, { timeout: PROCESS_TIMEOUT_MS, maxBuffer: 2 * 1024 * 1024, windowsHide: true });
+    await runYtDlp(await ytDlpBinary(), args, { timeout: PROCESS_TIMEOUT_MS, maxBuffer: 2 * 1024 * 1024, windowsHide: true });
     const names = await fs.readdir(dir);
     const allowed = audio ? new Set(['.mp3']) : new Set(['.mp4']);
     const fileName = names.find(name => allowed.has(path.extname(name).toLowerCase()) && !name.endsWith('.info.json'));
