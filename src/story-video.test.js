@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createStoryVideo, isFreeStoryModel, parseStoryDocument, renderStoryVideo, setStoryVideoTestHooks } from './story-video.js';
+import { createStoryVideo, isFreeStoryModel, parseStoryDocument, renderStoryVideo, setStoryVideoTestHooks, splitTtsText } from './story-video.js';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -41,3 +41,6 @@ test('story builder uses real animated-video backend adapter and renders portrai
 });
 
 test('native paid video backend is off by default even when an API key exists',async()=>{const oldNative=process.env.STORY_VIDEO_NATIVE_VIDEO,oldKey=process.env.OPENROUTER_API_KEY;delete process.env.STORY_VIDEO_NATIVE_VIDEO;process.env.OPENROUTER_API_KEY='test-only-key';let generated=0;const restore=setStoryVideoTestHooks({models:['test/model:free'],request:async()=>({content:JSON.stringify(sample),finish:'stop',model:'test/model:free'}),generateImage:mockGenerateImage,generateVideoClip:async()=>{generated++;throw Error('should remain off');}});try{const result=await createStoryVideo('cerita uji mode gratis',{durationSeconds:3,allowVoice:false});assert.equal(generated,0);assert.equal(result.motionBackend,undefined);}finally{restore();if(oldNative===undefined)delete process.env.STORY_VIDEO_NATIVE_VIDEO;else process.env.STORY_VIDEO_NATIVE_VIDEO=oldNative;if(oldKey===undefined)delete process.env.OPENROUTER_API_KEY;else process.env.OPENROUTER_API_KEY=oldKey;}});
+
+test('TTS text chunks stay under the free provider limit without splitting words',()=>{const text='satu '.repeat(90).trim(),chunks=splitTtsText(text,32);assert.ok(chunks.length>1);assert.ok(chunks.every(chunk=>chunk.length<=32));assert.equal(chunks.join(' '),text);assert.deepEqual(splitTtsText('kata yang terlalu-panjang',8),[]);});
+test('story renderer falls back to Google Indonesian TTS when Edge TTS is unreachable',async()=>{const dir=await fs.mkdtemp(path.join(os.tmpdir(),'aria-google-tts-')),mp3=path.join(dir,'voice.mp3'),encoded=spawnSync(process.env.FFMPEG_PATH||'ffmpeg',['-hide_banner','-loglevel','error','-y','-f','lavfi','-i','sine=frequency=440:duration=1','-c:a','libmp3lame','-b:a','64k',mp3],{encoding:'utf8',timeout:15000});assert.equal(encoded.status,0,encoded.stderr);const audio=await fs.readFile(mp3),calls=[],restore=setStoryVideoTestHooks({skipEdgeTts:true,googleFetch:async url=>{calls.push(new URL(url));return new Response(audio,{status:200,headers:{'content-type':'audio/mpeg'}});},generateImage:mockGenerateImage});try{const result=await renderStoryVideo(sample,{durationSeconds:3});assert.equal(result.hasVoice,true);assert.ok(result.buffer.length>1000);assert.ok(calls.length>0);assert.ok(calls.every(url=>url.hostname==='translate.google.com'&&url.searchParams.get('tl')==='id'));}finally{restore();await fs.rm(dir,{recursive:true,force:true});}});

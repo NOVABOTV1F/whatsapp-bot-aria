@@ -17,10 +17,10 @@ export async function clearMenuMedia(){await fs.rm(menuAssetsDir,{recursive:true
 export async function saveMenuMedia(kind,buffer,mime){if(!['audio','video'].includes(kind))throw new Error('Tipe media menu tidak dikenal.');const data=Buffer.from(buffer||[]),limit=kind==='video'?80*1024*1024:20*1024*1024;if(!data.length||data.length>limit)throw new Error(`Media kosong atau melewati batas ${Math.round(limit/1024/1024)} MB.`);const type=String(mime||'').split(';')[0].toLowerCase();if(kind==='video'&&!['video/mp4','video/quicktime','video/webm'].includes(type))throw new Error('Kirim video MP4, MOV, atau WEBM.');if(kind==='audio'&&!['audio/mpeg','audio/mp4','audio/aac','audio/wav','audio/ogg','audio/opus'].includes(type))throw new Error('Kirim audio MP3, M4A, AAC, WAV, OGG, atau OPUS.');await fs.mkdir(menuAssetsDir,{recursive:true,mode:0o700});const target=menuAssetPaths[kind],temp=`${target}.${process.pid}.${Date.now()}.tmp`;try{await fs.writeFile(temp,data,{flag:'wx',mode:0o600});await fs.rename(temp,target);await fs.writeFile(`${target}.json`,JSON.stringify({mime:type}),{mode:0o600});}catch(e){await fs.rm(temp,{force:true}).catch(()=>{});throw new Error('Gagal menyimpan media menu pada disk server.');}return{bytes:data.length,mime:type};}
 export async function menuMediaStatus(){const result=[];for(const kind of ['video','audio']){try{const s=await fs.stat(menuAssetPaths[kind]);const meta=JSON.parse(await fs.readFile(`${menuAssetPaths[kind]}.json`,'utf8'));result.push({kind,bytes:s.size,mime:meta.mime});}catch{}}return result;}
 export async function sendMenuMedia(sock,jid){try{const status=(await menuMediaStatus()).find(x=>x.kind==='video');if(status){const data=await fs.readFile(menuAssetPaths.video);await sock.sendMessage(jid,{video:data,mimetype:status.mime,caption:'Video menu Aria'});}}catch(e){console.warn('menu video send failed',e?.message);}}
-const directImplementedCommands=new Set(['play','tt','ig','fb','gtmp3','ytmch','ytmsearch','ytscan','ttsearch','ttsch','google','sa','tad','brat','bratpjg','hd','hdv','genefoto','ai','artikan','kamus','nolink','nohina','menu','menuall','ping']);
+const directImplementedCommands=new Set(['play','tt','ig','fb','gtmp3','ytmch','ytmsearch','ytscan','ttsearch','ttsch','google','sa','sticker','tad','brat','bratpjg','hd','hdv','genefoto','ai','artikan','kamus','nolink','nohina','menu','menuall','ping']);
 const activeUserCommands=new Set([...implementedUserCommands,...directImplementedCommands]);
 const menuGroupDefinitions=[
-  {id:'sticker-ai',title:'STICKER & AI',names:['sa','tad','brat','bratpjg','ai','ask','gpt','deepseek','flash','glm','buatkan','buatvideo','txt2vid']},
+  {id:'sticker-ai',title:'STICKER & AI',names:['sa','sticker','tad','brat','bratpjg','ai','ask','gpt','deepseek','flash','glm','buatkan','buatvideo','txt2vid']},
   {id:'media-search',title:'MEDIA & PENCARIAN',names:['play','tt','ig','fb','gtmp3','ytmch','ytmsearch','ytscan','ttsearch','ttsch','search','google','genefoto','hd','hdv']},
   {id:'utility-language',title:'UTILITY & BAHASA',names:['calc','math','uuid','reverse','base64','jsonformat','textstat','timestamp','currency','timezone','password','shortlink','translate','artikan','kamus','infocuaca','github','npm','wiki']},
   {id:'fun-game',title:'HIBURAN & GAME',names:['jokes','quote','pantun','truth','dare','riddle','dadu','koin','suit','wordle','wouldyourrather','truthordare','reaction','tebakkata','asahotak','caklontong','siapakahaku','tebakibukota','tebakbendera','susunkata','tebakbom','nyerah','tictactoe','ulartangga']},
@@ -59,7 +59,7 @@ export async function sendMenu(sock,jid,sender='teman'){
 <.buatkan> <ide cerita> — video cerita AI ±2 menit
 
 *MEDIA & PENCARIAN*
-<.play> <URL YouTube> · <.tt> <URL TikTok> · <.gtmp3> <balas audio/video; bunga bergerak + lirik>
+<.play> <URL YouTube> · <.tt> <URL TikTok> · <.gtmp3> <balas audio/video, URL, atau ytmch judul lagu; bunga bergerak + lirik>
 <.ytscan> <kata> · <.ytmsearch> <kata> · <.ttsearch> / <.ttsch> <kata>
 <.ytmch> <kata> (gabung 1 pesan) · <.search> <kata>
 <.hd> (balas foto) · <.hdv> (balas video)
