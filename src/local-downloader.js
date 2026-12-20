@@ -86,6 +86,8 @@ async function download(rawUrl, audio, platform) {
     '--no-playlist', '--no-warnings', '--no-progress', '--no-part', '--no-overwrites',
     '--max-filesize', String(MAX_MEDIA_BYTES), '--socket-timeout', '30', '--retries', '2',
     '--extractor-retries', '2', '--fragment-retries', '2', '--write-info-json',
+    // Preserve HTTPS certificate verification while using the host OS CA store.
+    '--compat-options', 'no-certifi',
     '--js-runtimes', 'node', '--remote-components', 'ejs:npm', '-o', template,
   ];
   if (process.env.FFMPEG_PATH) args.push('--ffmpeg-location', process.env.FFMPEG_PATH);
