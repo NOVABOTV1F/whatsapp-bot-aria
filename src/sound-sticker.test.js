@@ -2,9 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs/promises';
-import { createSoundSticker } from './media-tools.js';
-test('creates a video sticker and separate audio from a video with sound',async()=>{
- const path='/tmp/aria-sound-sticker-test.mp4';
- await new Promise((resolve,reject)=>{const p=spawn(process.env.FFMPEG_PATH||'ffmpeg',['-y','-f','lavfi','-i','testsrc=size=320x240:rate=15:duration=3','-f','lavfi','-i','sine=frequency=440:duration=3','-c:v','libx264','-pix_fmt','yuv420p','-c:a','aac','-shortest',path]);p.once('error',reject);p.once('close',c=>c===0?resolve():reject(Error(`ffmpeg exit ${c}`)));});
- try{const sound=await createSoundSticker(await fs.readFile(path));assert.equal(sound.native,false);assert.ok(sound.sticker.length>0);assert.ok(sound.audio.length>0);}finally{await fs.unlink(path).catch(()=>{});}
-});
+import { createSoundSticker, createSoundStickerFromImage } from './media-tools.js';
+import sharp from 'sharp';
+test('creates a video sticker and separate audio from a valid short video',async()=>{const path='/tmp/aria-sound-sticker-test.mp4';await new Promise((resolve,reject)=>{const p=spawn(process.env.FFMPEG_PATH||'ffmpeg',['-y','-f','lavfi','-i','color=c=black:s=160x120:r=15:d=3','-f','lavfi','-i','sine=frequency=440:duration=3','-c:v','libx264','-pix_fmt','yuv420p','-c:a','aac','-shortest',path]);p.once('error',reject);p.once('close',c=>c===0?resolve():reject(Error(`ffmpeg exit ${c}`)));});try{const sound=await createSoundSticker(await fs.readFile(path));assert.equal(sound.native,false);assert.ok(sound.sticker.length>0);assert.ok(sound.audio.length>0);}finally{await fs.unlink(path).catch(()=>{});}});
+test('rejects fractional-second source videos',async()=>{const path='/tmp/aria-sound-sticker-short.mp4';await new Promise((resolve,reject)=>{const p=spawn(process.env.FFMPEG_PATH||'ffmpeg',['-y','-f','lavfi','-i','color=c=black:s=160x120:r=15:d=0.5','-c:v','libx264','-pix_fmt','yuv420p',path]);p.once('error',reject);p.once('close',c=>c===0?resolve():reject(Error(`ffmpeg exit ${c}`)));});try{await assert.rejects(createSoundSticker(await fs.readFile(path)),/minimal 1 detik/);}finally{await fs.unlink(path).catch(()=>{});}});
+test('rejects video above 60 fps',async()=>{const path='/tmp/aria-sound-sticker-fast.mp4';await new Promise((resolve,reject)=>{const p=spawn(process.env.FFMPEG_PATH||'ffmpeg',['-y','-f','lavfi','-i','color=c=black:s=160x120:r=61:d=30','-c:v','libx264','-preset','ultrafast','-pix_fmt','yuv420p',path]);p.once('error',reject);p.once('close',c=>c===0?resolve():reject(Error(`ffmpeg exit ${c}`)));});try{await assert.rejects(createSoundSticker(await fs.readFile(path)),/maksimal 60 fps/);}finally{await fs.unlink(path).catch(()=>{});}});
+
+test('creates a static WhatsApp sticker from an attached image',async()=>{const image=await sharp({create:{width:640,height:480,channels:3,background:'#e38a43'}}).png().toBuffer();const sticker=await createSoundStickerFromImage(image);assert.ok(Buffer.isBuffer(sticker));assert.ok(sticker.length>0);assert.equal((await sharp(sticker).metadata()).format,'webp');});

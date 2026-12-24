@@ -2,5 +2,11 @@ node_modules/
 .env
 data/auth/
 data/downloads/
+data/story-videos/
+data/menu-assets/
 *.log
 .DS_Store
+
+# yt-dlp binary is fetched per platform and SHA-256 verified during npm install.
+/vendor/bin/yt-dlp
+/vendor/bin/yt-dlp.exe

@@ -1,34 +1,49 @@
-# WhatsApp Bot Aria
+# Aria WhatsApp Bot
 
-Node.js 22+ and Baileys WhatsApp client, pairing-code login only (no QR login flow). The project includes a category menu branded ARIA, custom commands, local games, optional DKEY-backed AI, NaZe-backed image and media downloads, local sticker/image/video processing and public search adapters.
+Bot WhatsApp Node.js 22+ dan Baileys, prefix `.` / `!`. `.menuall` hanya menampilkan command yang terdaftar sungguhan; bot tidak lagi mengiklankan katalog 200+ fitur yang tidak ada. Tes lokal menguji kode, bukan koneksi WhatsApp atau layanan API live.
 
-## Fast install from GitHub in Termux (phone)
+## Instalasi dan update
 
-From Termux (phone only as SSH client if using a remote host) or the server console, stop the old bot first. In the existing Git clone, run:
+- Siapkan Node.js 22+, FFmpeg + ffprobe, CA certificates (`ca-certificates`), dan Git.
+- Jalankan `npm install`, lalu `npm run check`. `postinstall` memasang atau memperbarui `yt-dlp` resmi setelah checksum SHA-256 diverifikasi pada Linux/macOS/Windows yang didukung. Atur `YT_DLP_PATH` hanya bila memakai binary sistem/lokasi khusus.
+- Di Termux: `bash scripts/install-termux-media.sh` memasang Python, FFmpeg, CA certificates dan `yt-dlp[default]`. Skrip tersebut tidak menyentuh `.env` atau data sesi.
+- Untuk memperbarui yt-dlp manual: `npm run update:ytdlp`.
+- Salin `.env.example` menjadi `.env` sekali saja, isi key secara privat, lalu `chmod 600 .env`. Jangan commit, kirim, atau tempel isi `.env` ke chat.
 
-```sh
-cd ~/whatsapp-bot-aria
-git fetch origin && git reset --hard origin/aria-feature-continuation && git checkout -B aria-feature-continuation origin/aria-feature-continuation && bash setup.sh
-```
+## Command media
 
-This replaces tracked source files with the tested branch version; `.env` and `data/auth` are ignored by Git and are not removed. The setup script checks Node.js 22+, fills blank safe defaults in `.env` (prefix and the configured owner/pairing numbers), asks for optional NaZe/DKEY keys without echoing them, installs packages, runs tests and then starts the bot. Secrets are entered only into the local `.env`, never committed to GitHub. Pairing code appears in the bot terminal. If your folder is not a Git clone, clone the feature branch first, `cd` into it, then run `bash setup.sh`.
+### `.play`, `.tt`, `.ig`, dan `.fb`
 
-## Local media downloads (Termux)
+Kirim URL publik: `.play <URL>` menerima situs media umum yang didukung yt-dlp; `.tt <URL TikTok>`, `.ig <URL Instagram>`, atau `.fb <URL Facebook>` memeriksa platform yang sesuai. Video diunduh bersama audionya, lalu bot mengekstrak MP3 dari file yang sama. Setiap file hasil dibatasi 300 MB. Bot mencoba mengirim video sebagai pesan video yang bisa diputar langsung di chat. Jika WhatsApp menolak video di atas 64 MB, bot mengirimkannya sebagai dokumen MP4 sebagai fallback agar unduhan tidak hilang. MP3 di atas 16 MB dikirim sebagai dokumen. Lirik bertimestamp dilampirkan sebagai `.lrc` jika LRCLIB menemukan kecocokan judul/artist; kalau tidak, bot menyebutkannya dan tidak mengarang lirik. Semua jalur gratis, tanpa panggilan transkripsi berbayar default.
 
-`.play` and `.tt` first try NaZe; when that service rejects/fails, they fall back to local `yt-dlp` on the same Termux server. This avoids the observed NaZe HTTP 400/502 path, but source-site restrictions, network availability and legal rights still apply. Files are capped at 80 MB, and the bot removes each completed/failed yt-dlp temporary job. The local fallback needs Python, `yt-dlp[default]` and FFmpeg. In the bot directory, run once in Termux:
+Downloader memakai yt-dlp terbaru, FFmpeg dan Node.js runtime untuk extractor yang membutuhkannya. `npm ci` memasang paket Node.js dan binary yt-dlp, tetapi tidak memasang paket sistem seperti FFmpeg atau suara `espeak-ng`. Periksa binary dengan `npm run check:media`, uji sintesis suara sungguhan dengan `npm run diagnose:tts`, dan uji TLS sungguhan ke YouTube, TikTok, Instagram, Facebook, serta AI Horde dengan `npm run diagnose:media`; status HTTP 403 tetap berarti TLS tersambung tetapi situs menolak akses. Perintah `npm start` menjalankan Node dengan `--use-system-ca` (sertifikat HTTPS sistem tetap diverifikasi). Hanya URL HTTPS publik dari host yang diizinkan. Konten privat/login/umur/region-gated dan pembatasan 403/429 platform tetap tidak bisa dijamin tanpa sesi akun; bot tidak memakai cookie atau login pribadi. Jika AI Horde menolak gambar karena batas kerja/kudos atau antriannya lebih dari 5 menit, video tetap dilanjutkan dengan ilustrasi 3D lokal kecuali pemilik secara eksplisit menyetel `STORY_VIDEO_ALLOW_LOCAL_ART_FALLBACK=false`. Bot tidak memakai cookie/sesi akun dan tidak menonaktifkan verifikasi TLS. yt-dlp mencoba CA sistem (`--compat-options no-certifi`) dahulu; hanya bila validasi sertifikat gagal, bot mencoba ulang dengan certifi bawaan yt-dlp. Kedua jalur tetap memverifikasi TLS dan tidak menggunakan `--no-check-certificates`. Jika kedua trust store gagal, admin perlu memasang ulang `ca-certificates` (Debian/Ubuntu: `apt-get update && apt-get install --reinstall -y ca-certificates && update-ca-certificates`; Alpine: `apk add --no-cache ca-certificates && update-ca-certificates`). Gunakan media yang memang berhak kamu unduh.
 
-```sh
-bash scripts/install-termux-media.sh
-```
+### `.gtmp3`
 
-Then restart Aria. Or install manually following yt-dlp's official Android/Termux guide: <https://github.com/yt-dlp/yt-dlp/wiki/Installation#android>. This optional script uses Termux `pkg` and pip; it does not install anything on a separate remote VPS/panel.
+Balas/kirim audio atau video dengan `.gtmp3 Judul Lagu - Nama Artis`, atau jalankan `.gtmp3 ytmch Judul Lagu - Nama Artis` untuk mencari hasil teratas YouTube Music dan mengambil audionya otomatis. Bisa juga gunakan `.gtmp3 <URL publik dari situs media yang didukung>` bila metadata platform mencantumkan nama trek. Satu bunga cosmos yang sama tampil sepanjang video; gerak/pulse mengikuti audio. Warna bunga berubah satu kali per permintaan, bukan berganti spesies/warna-warni di tengah video. Judul dan artis diambil otomatis dari tag audio atau metadata musik platform; watermark `by ARIA` ada di sisi kanan. Jika judul tidak bisa dikenali, balas audio dengan `.gtmp3 Judul Lagu - Nama Artis`. Bot hanya mengirim video setelah menemukan lirik sinkron; ia menolak hasil kosong/tanpa lirik, bukan mengarangnya. Pengenalan lagu otomatis dari audio mentah memerlukan layanan fingerprinting musik. Opsional: AudD dapat diaktifkan dengan `GTMP3_MUSIC_RECOGNITION=paid` + `AUDD_API_TOKEN`; jangan aktifkan kecuali siap memakai kuota/biayanya. Mode default tidak memanggil layanan itu. Tanpa AudD dan metadata lagu, masukkan judul/artis secara manual; transkripsi DKEY/OpenRouter juga harus diaktifkan terpisah.
 
-## Menu media forwarding and storage cleanup
+Lirik dicari lebih dulu dari LRCLIB dengan kecocokan judul/artist. Transkripsi timestamp lewat API DKEY/OpenRouter **mati secara default** supaya tidak ada biaya tersembunyi. Jika memang ingin mengaktifkan dan siap menanggung tarif provider, set `GTMP3_TRANSCRIBE_PAID=true`. Timestamp/ejaan model perlu dicek, terutama lagu berbahasa daerah; jika tidak ada hasil, video tetap dibuat tanpa lirik palsu.
 
-To let `.menu` and `.menuall` auto-forward the sound and video, send/forward each permitted media item to the owner bot's private chat, then reply to the audio with `.menusound` and to the video with `.menuvideo`. The bot keeps those original WhatsApp messages in memory and forwards them with WhatsApp's forwarded label on menu calls. Re-send the source media after restarting the bot because this setup is session-memory-only. Do not assume the bot can read or copy items pinned in a group/channel unless it is a member and the media is available to that account.
+### `.buatvideo` / `.buatkan`
 
-A janitor checks only `data/media/` and `data/downloads/` every 30 minutes and at startup. If their combined file size is above 2.5 GiB, it deletes the oldest files (older than one hour) until the total is at or below 2 GiB. It never targets `data/auth/`, `.env`, or other user files. This cleanup is not a full-disk/database cleaner.
+Default adalah mode hemat/gratis: naskah memakai model OpenRouter `:free`; ilustrasi dicari dari worker AI Horde aktif dengan biaya/antrian rendah, lalu disusun dengan gerak kamera dan transisi; jika AI Horde menolak atau antreannya panjang, video memakai ilustrasi 3D lokal agar tetap terkirim. Audio narasi bahasa Indonesia mencoba Microsoft Edge TTS, lalu Google Translate TTS gratis sebagai fallback, kemudian `espeak-ng` lokal; jika semuanya gagal, bot **menolak mengirim video senyap**. Fallback Google mengirim teks narasi ke layanan Google tanpa API key. Fallback ilustrasi 3D lokal aktif secara default untuk mencegah video gagal total; pemilik bisa menonaktifkannya hanya dengan `STORY_VIDEO_ALLOW_LOCAL_ART_FALLBACK=false`. Ini tetap bukan video AI native, gerak tokoh di dalam ilustrasi terbatas.
 
-The menu uses a directly-renderable anime portrait image by default: https://upload.wikimedia.org/wikipedia/commons/5/5d/Anime_girl_portrait.jpg. Wikimedia Commons file page identifies it as an AI-generated anime portrait and marks it CC0 1.0: https://commons.wikimedia.org/wiki/File:Anime_girl_portrait.jpg. Use `MENU_IMAGE_URL` to override it or `MENU_IMAGE` for a local file. The provided TikTok sample is linked in the menu as a sound reference, but is not converted or sent as MP3. The previous `MENU_AUDIO` local-file fallback remains optional; the bot also supports owner-supplied forwarded audio/video as described above.
+Tidak ada cara jujur menjamin layanan internet gratis “tanpa limit dan tanpa error”. Model gratis, TikTok/YouTube, server/FFmpeg, kuota WhatsApp dan ukuran file tetap bisa membatasi. Bot kini memberi fallback/pesan jelas, bukan menjanjikan semua input pasti sukses. DKEY/OpenAI-style paid story model tidak digunakan kecuali `STORY_VIDEO_AI_PROVIDER=dkey`.
 
-Never put provider keys in source control or chat; use the server `.env`.
+Jika ingin animasi AI video penuh dan siap menanggung biayanya, owner dapat mengatur `STORY_VIDEO_NATIVE_VIDEO=paid` dan `OPENROUTER_API_KEY` di `.env`; ini hanya berjalan dari chat pribadi owner. Default `STORY_VIDEO_NATIVE_VIDEO=free` tidak mengirim job video berbayar. Tarif berubah mengikuti model dan provider, cek harga langsung sebelum opt-in.
+
+## Fitur lain dan keamanan
+
+- `.sticker`: balas/kirim foto atau video hingga 25 MB; foto jadi stiker statis dan video jadi stiker animasi (maks. 30 detik). `.brat <teks>` tetap untuk stiker teks.
+- `.otp_gmail` adalah alias nyaman untuk OTP owner, kini bisa tanpa mengetik alamat email; bot hanya mengirim OTP ke `OWNER_EMAIL` dan tetap membatasi perintah ini ke nomor owner di chat pribadi. Balas kode dengan `.code:<kode>` atau `.code <kode>`. `GMAIL_USER` harus akun Gmail pengirim dan `GMAIL_APP_PASSWORD` hanya disimpan privat di server.
+- `npm run clean:media` hanya menampilkan dry-run file sementara lama di `data/downloads` dan `data/media`; jalankan `npm run clean:media -- --apply` untuk menghapus file yang berumur minimal 1 jam. Ini tidak menyentuh `.env`, `data/auth`, `node_modules`, menu tersimpan, atau file video cerita.
+
+- Nomor owner di kode ditetapkan mutlak `6285194654911`; `.env` tidak dapat menggantinya.
+- `.menu` mencoba foto anime baru otomatis dan memakai aset lokal hanya bila penyedia foto gagal. `.menuall` menampilkan command aktif saja.
+- `.hd` / `.hdv` mengubah ukuran atau encode ulang secara lokal, bukan AI super-resolution.
+- Command grup memerlukan hak admin sesuai konteks; warning moderasi bukan jaminan penghapusan pesan.
+- `.env`, OTP email, kredensial, autentikasi Baileys, dan file sesi tidak disertakan di repo.
+
+## Verifikasi
+
+`npm run check` menjalankan pemeriksaan sintaks dan tes otomatis. Tes integrasi downloader/API memakai mock; uji live WhatsApp, OpenRouter video generation, DKEY, unduhan YouTube/TikTok, saldo, dan izin grup hanya dapat dilakukan dari server dan akun yang benar. Deploy/restart dilakukan oleh operator setelah meninjau commit; perubahan kode saja tidak memperbarui proses bot yang sedang berjalan.
