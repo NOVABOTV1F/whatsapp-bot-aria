@@ -1,22 +1,37 @@
 import { createReadStream } from 'node:fs';
-import { downloadLocalVideo, extractDownloadedAudio, validSource } from './local-downloader.js';
+import { downloadLocalVideo, downloadLocalMp3, extractDownloadedAudio, validSource } from './local-downloader.js';
 import { buildInfo } from './build-info.js';
 import { installStatusReport } from './media-diagnostics.js';
+import { findSyncedLyrics } from './media-lyrics.js';
+import { probeAudioMetadata } from './music-video.js';
 
 export const TIKTOK_FORMAT = 'Format: .tiktok <URL publik TikTok> (alias dari .tt, tanpa login). Contoh: .tiktok https://vt.tiktok.com/ZSGbJ5Gtg/ atau .tiktok https://www.tiktok.com/@pengguna/video/1234567890';
+export const LIRIK_FORMAT = 'Format: .lirik <URL publik YouTube/TikTok> atau .lirik Judul Lagu - Nama Artis. Contoh: .lirik https://www.youtube.com/watch?v=abcdefghijk';
 const MAX_AUDIO_MB = 300;
 
 let videoDownloader = downloadLocalVideo;
+let audioDownloader = downloadLocalMp3;
 let audioFromVideoPath = extractDownloadedAudio;
 let statusReporter = installStatusReport;
+let lyricsFinder = findSyncedLyrics;
 
 /** Injeksi tes: pengganti jalur unduh/ekstrak/status. Mengembalikan fungsi restore. */
 export function setMediaCommandDepsForTest(overrides = {}) {
-  const previous = { videoDownloader, audioFromVideoPath, statusReporter };
+  const previous = { videoDownloader, audioDownloader, audioFromVideoPath, statusReporter, lyricsFinder };
   videoDownloader = overrides.videoDownloader || downloadLocalVideo;
+  audioDownloader = overrides.audioDownloader || downloadLocalMp3;
   audioFromVideoPath = overrides.audioFromVideoPath || extractDownloadedAudio;
   statusReporter = overrides.statusReporter || installStatusReport;
-  return () => { videoDownloader = previous.videoDownloader; audioFromVideoPath = previous.audioFromVideoPath; statusReporter = previous.statusReporter; };
+  lyricsFinder = overrides.lyricsFinder || findSyncedLyrics;
+  return () => { videoDownloader = previous.videoDownloader; audioDownloader = previous.audioDownloader; audioFromVideoPath = previous.audioFromVideoPath; statusReporter = previous.statusReporter; lyricsFinder = previous.lyricsFinder; };
+}
+
+function safeFileName(value, fallback) {
+  return String(value || '').replace(/[\\/:*?"<>|\r\n]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80) || fallback;
+}
+
+function countLrcLines(lyrics) {
+  return String(lyrics || '').split('\n').filter(line => /\[\d\d:\d\d\.\d\d\]/.test(line)).length;
 }
 
 function sourceOf(arg) {
@@ -70,4 +85,44 @@ export async function versionCommand(arg = '', ctx = {}) {
   const startedAt = new Date(Date.now() - Math.round(process.uptime() * 1000)).toLocaleString('id-ID', { timeZone: process.env.TZ || 'Asia/Jakarta' });
   const report = await statusReporter({ build, startedLabel: startedAt });
   return `🧾 Status instalasi Aria\n${report}\nUptime proses: ${Math.floor(process.uptime())} detik.`;
+}
+
+/**
+ * .lirik: lirik sinkron (bertimestamp) dari LRCLIB.
+ * Dengan URL, audio diambil lewat jalur format yang sama seperti .play/.tt lalu metadata FFmpeg dipakai
+ * untuk pencarian; tanpa URL, argumen diperlakukan sebagai "Judul - Artis". Lirik tidak pernah dikarang.
+ */
+export async function lyricsCommand(arg = '', ctx = {}) {
+  const { jid, sock, msg } = ctx;
+  const input = String(arg || '').trim();
+  if (!input) return `${LIRIK_FORMAT}\nBot hanya mencari lirik sinkron yang benar-benar ada (LRCLIB) dan tidak mengarang isi lirik.`;
+  let download = null;
+  try {
+    const source = sourceOf(input);
+    let title = '', artist = '';
+    if (source) {
+      download = await audioDownloader(validSource(source));
+      const tags = probeAudioMetadata(download.buffer || Buffer.alloc(0));
+      title = download.track || download.title || tags.title || '';
+      artist = download.artist || tags.artist || '';
+    } else {
+      const parts = input.split(/\s+[\u2014\u2013-]\s+/);
+      title = parts[0].trim();
+      artist = parts.slice(1).join(' - ').trim();
+    }
+    if (!title) throw new Error('Judul tidak terbaca. Kirim `.lirik Judul Lagu - Nama Artis` atau `.lirik <URL publik>`.');
+    const lyrics = await lyricsFinder({ title, track: title, artist });
+    if (!lyrics?.lyrics) {
+      return `🎼 Lirik sinkron tidak ditemukan di katalog gratis untuk "${title}${artist ? ` — ${artist}` : ''}". Bot tidak mengarang lirik atau timestamp.\nCoba tulis judul + artis lengkap: .lirik ${title}${artist ? ` - ${artist}` : ' - Nama Artis'} (tanpa kata "video", "lyrics", "official").`;
+    }
+    const lines = countLrcLines(lyrics.lyrics);
+    await sock.sendMessage(jid, { document: Buffer.from(lyrics.lyrics), mimetype: 'text/plain', fileName: `${safeFileName(lyrics.title || title, 'Lirik')}.lrc`, caption: `🎼 ${lyrics.title}${lyrics.artist ? ` — ${lyrics.artist}` : ''}\n${lines} baris ber-timestamp (LRCLIB).` }, { quoted: msg });
+    return { __ariaAlreadySent: true };
+  } catch (error) {
+    const message = String(error?.message || 'kesalahan tidak diketahui').slice(0, 220);
+    if (/Traceback|node_modules|__main__/.test(message)) return 'Pencarian lirik gagal karena masalah teknis di server. Detail ada di log server; kirim ulang atau cek .versi.';
+    return `Lirik gagal diambil: ${message}`;
+  } finally {
+    await download?.cleanup?.().catch?.(() => {});
+  }
 }

@@ -8,7 +8,7 @@ import { buildInfo, describeBuild, shortSha } from './build-info.js';
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const REPO = { owner: 'NOVABOTV1F', repo: 'whatsapp-bot-aria' };
 export const DEFAULT_BRANCH = 'aria-feature-continuation';
-export const MEDIA_COMMANDS = ['.play', '.tt/.tiktok', '.ig', '.fb', '.gtmp3', '.ytmch', '.ytscan/.ytmusicsearch/.ytmsearch', '.ttsearch/.ttsch', '.brat', '.bratpjg', '.hd', '.hdv', '.sa', '.tad', '.sticker'];
+export const MEDIA_COMMANDS = ['.play', '.tt/.tiktok', '.lirik', '.ig', '.fb', '.gtmp3', '.ytmch', '.ytscan/.ytmusicsearch/.ytmsearch', '.ttsearch/.ttsch', '.brat', '.bratpjg', '.hd', '.hdv', '.sa', '.tad', '.sticker'];
 
 function bundledBinary(name) {
   const exe = process.platform === 'win32' ? `${name}.exe` : name;
