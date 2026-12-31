@@ -12,7 +12,9 @@ Bot WhatsApp Node.js 22+ dan Baileys, prefix `.` / `!`. `.menuall` hanya menampi
 
 ## Command media
 
-### `.play`, `.tt`, `.ig`, dan `.fb`
+### `.play`, `.tt`, `.tiktok`, `.ig`, dan `.fb`
+
+`.tiktok <URL>` adalah perintah baru yang setara `.tt`: URL dikirim ke yt-dlp dengan pemeriksaan platform TikTok, MP4 dikirim lebih dulu, lalu MP3 hasil ekstrak FFmpeg menyusul sebagai dokumen. Tanpa URL atau dengan tautan bukan TikTok, bot membalas format/penyebab gagal, bukan "Dalam pengembangan". Handler `.play`, `.tt`, `.ig`, `.fb` tetap di jalur lama dan tidak berubah.
 
 Kirim URL publik: `.play <URL>` menerima situs media umum yang didukung yt-dlp; `.tt <URL TikTok>`, `.ig <URL Instagram>`, atau `.fb <URL Facebook>` memeriksa platform yang sesuai. Video diunduh bersama audionya, lalu bot mengekstrak MP3 dari file yang sama. Setiap file hasil dibatasi 300 MB. Bot mencoba mengirim video sebagai pesan video yang bisa diputar langsung di chat. Jika WhatsApp menolak video di atas 64 MB, bot mengirimkannya sebagai dokumen MP4 sebagai fallback agar unduhan tidak hilang. MP3 di atas 16 MB dikirim sebagai dokumen. Lirik bertimestamp dilampirkan sebagai `.lrc` jika LRCLIB menemukan kecocokan judul/artist; kalau tidak, bot menyebutkannya dan tidak mengarang lirik. Semua jalur gratis, tanpa panggilan transkripsi berbayar default.
 
@@ -43,6 +45,26 @@ Jika ingin animasi AI video penuh dan siap menanggung biayanya, owner dapat meng
 - `.hd` / `.hdv` mengubah ukuran atau encode ulang secara lokal, bukan AI super-resolution.
 - Command grup memerlukan hak admin sesuai konteks; warning moderasi bukan jaminan penghapusan pesan.
 - `.env`, OTP email, kredensial, autentikasi Baileys, dan file sesi tidak disertakan di repo.
+
+## Kalau perintah membalas "Dalam pengembangan"
+
+String itu tidak ada di branch ini, dan perintah media di atas punya handler nyata. Jadi balasan "Dalam pengembangan" berarti proses yang berjalan bukan kode branch ini (folder lama, PM2 app lama, atau bot lain). Periksa dari chat: kirim `.versi` (alias `.build`, `.cekmedia`, `.cekinstalasi`) untuk melihat SHA build yang jalan, branch acuan dan selisih commit terhadap GitHub, versi yt-dlp/FFmpeg/FFprobe, ruang disk, serta daftar perintah media aktif. Setelah `git pull`, kalau `Build:` belum sama dengan `git rev-parse HEAD`, proses yang jalan bukan folder ini. Detail per perintah ada di [`docs/STATUS-FITUR.md`](docs/STATUS-FITUR.md).
+
+## Update aman di panel Debian 12
+
+```bash
+cd ~/whatsapp-bot-aria
+git status --short              # harus kosong; kalau tidak, simpan/stash dulu perubahanmu
+git pull --ff-only
+git rev-parse HEAD              # samakan dengan SHA hasil push
+npm install                     # postinstall memasang/memperbarui yt-dlp + cek SHA-256
+npm run check                   # tes, tanpa koneksi WhatsApp
+npm run check:media             # pastikan yt-dlp/FFmpeg/FFprobe ada
+pm2 restart aria --update-env   # atau: systemctl restart aria
+git rev-parse HEAD              # bandingkan dengan baris "Build:" hasil .versi di chat
+```
+
+Jangan menghapus `.env`, jangan menghapus `data/auth` (sesi WhatsApp), dan jangan menjalankan `git reset --hard` atau `git clean -fd`. Kalau proses belum tertaut dan sesi hilang, ambil ulang pairing code: `PAIRING_NUMBER=62xxxxxxxx node src/index.js`.
 
 ## Verifikasi
 
