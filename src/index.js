@@ -1,4 +1,4 @@
-import 'dotenv/config';
+import './env.js';
 import makeWASocket,{useMultiFileAuthState,DisconnectReason,fetchLatestBaileysVersion}from'@whiskeysockets/baileys';
 import pino from'pino';import readline from'node:readline/promises';import{stdin as input,stdout as output}from'node:process';import{handleMessages}from'./handlers.js';import{pruneMedia}from'./storage-maintenance.js';
 const logger=pino({level:process.env.LOG_LEVEL||'info'});let stopping=false;
