@@ -10,3 +10,4 @@ data/menu-assets/
 # yt-dlp binary is fetched per platform and SHA-256 verified during npm install.
 /vendor/bin/yt-dlp
 /vendor/bin/yt-dlp.exe
+data/diagnostics/
