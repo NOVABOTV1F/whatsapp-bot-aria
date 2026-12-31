@@ -11,11 +11,12 @@ Bot di branch ini **tidak pernah** menulis "Dalam pengembangan". Kalau balasan i
 
 | Perintah | Status | Catatan |
 | --- | --- | --- |
-| `.play <URL>` | teruji (alur) / belum diuji live (hasil situs) | yt-dlp + FFmpeg, maks 300 MB; video >64 MB yang ditolak WhatsApp dikirim sebagai dokumen MP4; MP3 dan `.lrc` menyusul |
+| `.play <URL>` | teruji (stub + yt-dlp 2026.12.12/FFmpeg lokal) / belum diuji live di servermu | selector format berjenjang, maks 300 MB; hasil non-MP4 dinormalisasi ke MP4 oleh FFmpeg; video >64 MB yang ditolak WhatsApp dikirim sebagai dokumen MP4; MP3 dan `.lrc` menyusul |
 | `.tt <URL TikTok>` | teruji (alur) / belum diuji live | jalur lama, validasi domain TikTok |
-| `.tiktok <URL TikTok>` | teruji (handler baru) | tambahan branch ini: MP4 lalu MP3 sebagai dokumen, kegagalan dilaporkan per langkah; tanpa lirik dan tanpa caption panjang |
+| `.tiktok <URL TikTok>` | teruji (stub, handler baru) | tambahan branch ini: MP4 lalu MP3 sebagai dokumen, kegagalan dilaporkan per langkah; tanpa lirik dan tanpa caption panjang |
 | `.ig <URL Instagram>` | teruji (alur) / belum diuji live | konten login/age-gated tetap bisa ditolak platform; bot tidak memakai cookie |
 | `.fb <URL Facebook>` | teruji (alur) / belum diuji live | sama seperti `.ig` |
+| `.lirik <URL>` / `.lirik Judul - Artis` | teruji (stub) / belum diuji live (LRCLIB) | tambahan branch ini: memakai jalur format `.play` untuk URL, mengirim berkas `.lrc`; tanpa hasil = dikatakan tanpa hasil, lirik tidak dikarang |
 | `.gtmp3 <URL/judul/balas audio>` | terpasang, belum diuji live | butuh lirik sinkron (LRCLIB); tanpa lirik, bot menolak membuat video, tidak mengarang |
 | `.ytmch <judul>` | terpasang, belum diuji live | cari audio teratas YouTube lalu lanjut ke alur `.gtmp3` |
 | `.ytscan` / `.ytmusicsearch` / `.ytmsearch` | teruji (alur) | alias pencarian YouTube; `.ytmusic` dan `.ytm` tidak ada |
@@ -37,6 +38,14 @@ Bot di branch ini **tidak pernah** menulis "Dalam pengembangan". Kalau balasan i
 | `.ping` | teruji | Node, uptime, RAM bebas |
 | `.owner` | teruji | panel owner (DKEY ter-mask), hanya owner + OTP di chat pribadi |
 | `.help` | teruji | ringkasan penggunaan |
+
+## Bila `.play` membalas "Requested format is not available"
+
+- Penyebab: yt-dlp menyebut error ini kalau selector tidak cocok dengan satu pun format yang tersisa setelah format DRM/tanpa audio dibuang (lihat `yt_dlp/YoutubeDL.py`, pesan "Requested format is not available. Use --list-formats"). Selector lama `bv*+ba/b` + `--merge-output-format mp4` tidak punya jalan lain, jadi unduhan mati.
+- Yang dilakukan sekarang: empat selector dicoba berurutan (MP4 H.264 ≤1080p → MP4 apa pun → `bv*+ba/b` bebas container → ≤480p untuk kasus format tinggi dibatasi/DRM), hasil non-MP4 dinormalisasi FFmpeg ke MP4, dan tabel format disimpan ke `data/diagnostics/formats-*.log` (maks. 20 berkas, tidak pernah dikirim ke chat).
+- Chat hanya menerima ringkasan berbahasa Indonesia; jejak Python/path server masuk log PM2/journal.
+- Kalau muncul "Situs tidak menyediakan format yang bisa diunduh": tautan itu memang tidak memberi format anonim (DRM, dibatasi wilayah, atau sudah dihapus). Dari IP datacenter, YouTube juga bisa menjawab "Sign in to confirm you're not a bot"; ini bukan bug kode dan bot tidak memakai cookie.
+- Cara memastikan: `ls -l data/diagnostics` lalu baca berkas terbaru, bandingkan dengan `.versi`.
 
 ## Bila masih muncul "Dalam pengembangan" setelah update
 
